@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}PHDc web{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4 font-body">
+    <div class="row">
+        <p id="study_description" class="mb-3" style="font-size: 0.9rem; line-height: 1.8;"></p>
+
+        <!-- 左側選單 -->
+        <div class="col-md-3">
+            <div class="card mb-3">
+                <div class="card-header text-white font-body-bold" style="background-color: #457b9d;">Cohort Identification</div>
+                <div class="card-body">
+                    <label class="form-label font-body-bold">Study Period</label>
+                    <div class="form-check">
+                        <input class="form-check-input custom-radio" type="radio" name="study_period" id="period1" value="0" checked>
+                        <label class="form-check-label" for="period1">2016 - 2022 (Main Analysis)</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input custom-radio" type="radio" name="study_period" id="period2" value="1">
+                        <label class="form-check-label" for="period2">2016 - 2019</label>
+                    </div>
+
+                    <div class="d-flex justify-content-end mt-3">
+                        <div class="d-flex gap-2">
+                            <button type="button" id="search" class="btn font-body-bold" style="background-color: #457b9d; color: white;">Search</button>
+                            <button type="reset" id="clear" class="btn btn-outline-secondary font-body-bold">Clear</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側結果區 -->
+        <div class="col-md-9">
+            <div class="card mb-4">
+                <!-- 卡片標題 + 頁籤 -->
+                <div class="card-header font-body-bold" style="background-color: #457b9d; color: white;">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span>Search Results</span>
+                        <ul class="nav nav-tabs card-header-tabs" id="resultTabs" role="tablist">
+                            <li class="nav-item">
+                                <button class="nav-link active" id="cohort-tab" data-bs-toggle="tab" data-bs-target="#cohort" type="button" role="tab">Study Cohort</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" id="epi-tab" data-bs-toggle="tab" data-bs-target="#epi" type="button" role="tab">Epidemiology</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" id="char-tab" data-bs-toggle="tab" data-bs-target="#char" type="button" role="tab">Characteristics</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" id="drug-tab" data-bs-toggle="tab" data-bs-target="#drug" type="button" role="tab">Drug Utilization</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" id="event-tab" data-bs-toggle="tab" data-bs-target="#event" type="button" role="tab">Event Rates</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" id="risk-tab" data-bs-toggle="tab" data-bs-target="#risk" type="button" role="tab">Risk Estimate</button>
+                            </li>
+                        </ul>
+                    </div>
+                </div> 
+
+                <!-- 卡片內容 -->
+                <div class="card-body tab-content">
+                    <div class="tab-pane fade show active" id="cohort" role="tabpanel">
+                        <h5 class="text-primary font-title">📝 Study Cohort</h5>
+                        
+                        <div id="cohortTextAndButtons" style="visibility: hidden; height: 0;">
+                            <!-- <svg id="flowChart" width="100%" height="1000" style="display: block; margin: 0 auto;"></svg> -->
+                            <div id="flowChart" style="width:100%; height:550px;"></div>
+                            <br>
+                            <div class="text-center">
+                                <p class="font-body">
+                                    Use the options below to display how selected variables are distributed within the cohort.<br>
+                                    For example, selecting SEX will show the distribution of male and female patients across the cohort, age strata, and the follow-up start year.
+                                </p>
+                                <!-- study cohort 按鈕 -->
+                                <div class="mb-3">
+                                    <h5 class="text-center fw-bold">Select Main Variable</h5>
+                                    <div id="primaryButtons" class="button-group" role="radiogroup"></div>
+                                </div>
+                                <div class="mb-3">
+                                    <h5 class="text-center text-muted">Then filter by subgroup (optional)</h5>
+                                    <div id="secondaryButtons" class="button-group" role="radiogroup"></div>
+                                </div>
+                                <div class="d-flex justify-content-end mt-3">
+                                    <button id="applyFilterBtn" class="btn-apply">Apply</button>
+                                </div>
+
+                                <div id="chartArea">
+                                    <div class="chart-wrapper">
+                                        <canvas id="pieChartCanvas"></canvas>
+                                        <div id="pieChartGroupContainer" class="row mt-3"></div>
+                                    </div>
+                                    <div class="chart-wrapper">
+                                        <canvas id="ageBarChartCanvas"></canvas>
+                                    </div>
+                                    <div class="chart-wrapper">
+                                        <canvas id="yearBarChartCanvas"></canvas>
+                                    </div>
+                                </div>                
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>const BASE_URL = "/drugbio/drug_web";</script>
+<link rel="stylesheet" href="{% static 'css/search.css' %}">
+<script src="{% static 'js/search.js' %}"></script>
+{% endblock %}

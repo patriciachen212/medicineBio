@@ -1,0 +1,163 @@
+@import url('https://fonts.googleapis.com/css2?family=Karla:wght@500;600&family=Rubik:wght@500;600&display=swap');
+
+/* === 變數區 === */
+:root {
+  /* 字型設定 */
+  --font-title: 'Rubik', sans-serif;
+  --font-subtitle: 'Rubik', sans-serif;
+  --font-body: 'Karla', sans-serif;
+
+  --weight-title: 600;
+  --weight-subtitle: 500;
+  --weight-body-bold: 600;
+  --weight-body: 500;
+
+  /* 主題顏色 */
+  --color-primary: #457b9d;
+  --color-white: #ffffff;
+  --color-tab-bg: #ffffff;
+  --color-tab-active: #457b9d;
+
+  /* 自訂按鈕色 */
+  --color-pink: #f8a8b9;
+  --color-blue: #7ac7f4;
+  --color-orange: #f8a269;
+  --color-green: #82d6ab;
+}
+
+/* === 字型類別 === */
+.font-title {
+  font-family: var(--font-title);
+  font-weight: var(--weight-title);
+}
+
+.font-subtitle {
+  font-family: var(--font-subtitle);
+  font-weight: var(--weight-subtitle);
+}
+
+.font-body {
+  font-family: var(--font-body);
+  font-weight: var(--weight-body);
+}
+
+.font-body-bold {
+  font-family: var(--font-body);
+  font-weight: var(--weight-body-bold);
+}
+
+/* === Tab 樣式 === */
+.nav-link {
+  color: var(--color-white) !important;
+}
+
+.nav-link.active {
+  color: var(--color-tab-active) !important;
+  background-color: var(--color-tab-bg) !important;
+}
+
+/* === Radio Button 樣式 === */
+input[type="radio"].custom-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.2em;
+  height: 1.2em;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  background-color: var(--color-white);
+  margin-right: 0.4em;
+  cursor: pointer;
+  display: inline-block;
+  position: relative;
+}
+
+input[type="radio"].custom-radio:checked::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.6em;
+  height: 0.6em;
+  background-color: var(--color-primary);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* === Chart 區域 === */
+#chartArea {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+}
+
+.chart-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 30px;
+  width: 100%;
+}
+
+#pieChartCanvas {
+  width: 80%;
+  max-width: 400px;
+  max-height: 400px;
+}
+
+#ageBarChartCanvas,
+#yearBarChartCanvas {
+  width: 80%;
+  max-width: 800px;
+  max-height: 400px;
+}
+
+/* === Study Cohort 選擇按鈕 === */
+.button-group input[type="radio"] {
+  display: none;
+}
+
+.button-group label {
+  display: inline-block;
+  padding: 8px 16px;
+  margin: 4px;
+  font-weight: 600;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--color-white);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+  border: none;
+  transition: 0.2s ease;
+}
+
+.btn-blue  { background-color: var(--color-blue); }  /* 主變項 */
+.btn-pink  { background-color: var(--color-pink); }  /* 次變項 */
+
+.button-group input[type="radio"]:checked + label {
+  outline: 3px solid var(--color-white);
+  box-shadow: 0 0 0 3px #444 inset;
+}
+
+/* === Apply 按鈕 === */
+.btn-apply {
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: 10px;
+  padding: 8px 20px;
+  font-weight: 600;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+  transition: 0.2s ease;
+}
+
+.btn-apply:hover {
+  filter: brightness(1.1);
+}
+
+/* 名稱待編輯 */
+.chart-wrapper {
+  width: 100%;
+  max-width: 1000px;   /* 看你想限制多寬 */
+  margin: 2rem auto;  
+  position: relative;
+}
+
