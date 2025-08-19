@@ -167,3 +167,13 @@ input[type="radio"].custom-radio:checked::before {
   flex-direction: column;
   align-items: center;
 }
+
+
+/* === Characteristics === */
+
+/* 表格區 */
+#charTable input.char-var-check {
+  transform: scale(1.5);   /* 放大 1.5 倍，可以調整數字 */
+  cursor: pointer;         /* 滑鼠移過去顯示手型 */
+  margin: 4px;             /* 四周留點間距 */
+}

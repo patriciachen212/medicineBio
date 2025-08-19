@@ -1,10 +1,22 @@
 
+// ===== 全域狀態 =====
+const charState = {
+  filters: null,             // {study_period, age, sex, ascvd}
+  points: [],                // /characteristics?action=scatter 回來的 points
+  rows: [],                  // /characteristics?action=table   回來的 rows
+  selectedVars: new Set(),   // 被勾選的 VarName
+  table: null                // DataTable 實例
+};
+
 $(document).ready(function () {
   
   $("#charSubgroupFilter").hide();
   
   charScatter = new CharScatter('charScatter');
-  
+  charTable   = new CharTable('charTable', charState, () => {
+    charScatter.buildFromSelection(charState); // 依照表格勾選重繪散點圖
+  });
+
   const charFilter = new SubgroupFilter({
     container: '#charSubgroupFilter',
     config: SubgroupFilter.defaultConfig,
@@ -209,8 +221,18 @@ class CharScatter {
     });
   }
   
-  build(points) {
-    const ctx = document.getElementById(this.canvasId).getContext('2d');
+  buildFromSelection(state) {
+  const useAll = !state || state.selectedVars.size === 0;
+  const points = useAll
+  ? (state?.points || [])
+  : (state.points || []).filter(p => state.selectedVars.has(p.var));
+  this.build(points);
+  }
+
+  build(points = []) {
+    const canvas = document.getElementById(this.canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     if (this.chart) this.chart.destroy();
     
     const data = points.map(p => ({
@@ -279,22 +301,12 @@ class CharScatter {
         },
         scales: {
           x: {
-            title: { 
-              display: true, 
-              text: 'Proportions of Characteristics in High Risk Patients (%)',
-              font: { size: 14 }   // 調整字型大小與粗細
-            },
-            min: 0, max: 100, 
-            ticks: { stepSize: 10, font: { size: 12 } } // 調整座標數字大小
+          title: { display: true, text: 'Proportions of Characteristics in High Risk Patients (%)', font: { size: 14 } },
+          min: 0, max: 100, ticks: { stepSize: 10, font: { size: 12 } }
           },
           y: {
-            title: { 
-              display: true, 
-              text: 'Proportions of Characteristics in Very High Risk Patients (%)',
-              font: { size: 14 } 
-            },
-            min: 0, max: 100, 
-            ticks: { stepSize: 10, font: { size: 12 } }
+          title: { display: true, text: 'Proportions of Characteristics in Very High Risk Patients (%)', font: { size: 14 } },
+          min: 0, max: 100, ticks: { stepSize: 10, font: { size: 12 } }
           }
         }
       },
@@ -336,71 +348,131 @@ class CharScatter {
 // 總表格
 let charTable = null;
 class CharTable {
-  constructor(tableId) {
+  // onApply: 勾選後按下 Apply 要做的事（通常是重繪圖）
+  constructor(tableId, state, onApply) {
     this.tableId = tableId;
-    this.dt = null;  // DataTable instance
+    this.state = state;
+    this.onApply = typeof onApply === 'function' ? onApply : () => {};
+    this.dt = null;
   }
 
-  build(rows) {
-    // 如果已經有 DataTable，先清掉再重建
-    if (this.dt) {
-      this.dt.clear().rows.add(rows).draw();
-      return;
+  buildOrReload(rows = []) {
+    const tableSel = `#${this.tableId}`;
+    const columns = [
+      {
+        title: '',
+        data: null,
+        orderable: false,
+        className: 'select-checkbox',
+        width: '36px',
+        render: (data, type, row) => {
+          const v = row.var; // 後端 key
+          const checked = this.state.selectedVars.has(v) ? 'checked' : '';
+          return `<input type="checkbox" class="char-var-check" data-var="${v}" ${checked}>`;
+        }
+      },
+      { title: 'VarLabel',               data: 'label' },
+      { title: 'ALL',                    data: 'ALL' },
+      { title: 'ALL (%)',                data: 'ALL_bracket' },
+      { title: 'Exposure (Very high)',   data: 'Exposure' },
+      { title: 'Exposure (%)',           data: 'Exposure_bracket' },
+      { title: 'None-exposure (High)',   data: 'None_exposure' },
+      { title: 'None-exposure (%)',      data: 'None_exposure_bracket' },
+      { title: 'ASMD',                   data: 'ASMD' }
+    ];
+
+    if (!$.fn.DataTable.isDataTable(tableSel)) {
+      this.dt = $(tableSel).DataTable({
+        data: rows,
+        columns,
+        deferRender: true,
+        autoWidth: false,
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        order: [[1, 'asc']],
+        dom: '<"top"f<"char-actions d-inline-flex gap-2 ms-2">>t<"bottom"lip>',
+        initComplete: () => {
+          const $act = $('.char-actions');
+          if ($act.children().length === 0) {
+            $act.append(`
+              <button id="charTableApply" class="btn btn-primary btn-sm">Apply</button>
+              <button id="charTableReset" class="btn btn-outline-secondary btn-sm">Reset</button>
+            `);
+          }
+        }
+      });
+
+      // 事件：checkbox 勾選 → 更新 state（先不重畫圖）
+      $(tableSel).on('change', '.char-var-check', (e) => {
+        const varName = e.currentTarget.getAttribute('data-var');
+        if (!varName) return;
+        if (e.currentTarget.checked) this.state.selectedVars.add(varName);
+        else this.state.selectedVars.delete(varName);
+      });
+
+      // 事件：Apply → 呼叫回調（通常重繪圖）
+      $(document).on('click', '#charTableApply', () => {
+        this.onApply();
+        document.getElementById("charScatter")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      // 事件：Reset → 清空勾選並重繪圖（顯示全部）
+      $(document).on('click', '#charTableReset', () => {
+        this.state.selectedVars.clear();
+        $(`${tableSel} input.char-var-check`).prop('checked', false);
+        this.onApply();
+      });
+
+    } else {
+      // 既有表格 → 重載資料
+      this.dt.clear();
+      this.dt.rows.add(rows);
+      this.dt.draw(false);
+
+      // 依 state 同步 checkbox
+      $(`${tableSel} input.char-var-check`).each((_, el) => {
+        const v = el.getAttribute('data-var');
+        el.checked = this.state.selectedVars.has(v);
+      });
     }
 
-    this.dt = $(`#${this.tableId}`).DataTable({
-      data: rows,
-      columns: [
-        { data: "label",                    title: "VarName" },
-        { data: "ALL",                      title: "ALL" },
-        { data: "ALL_bracket",              title: "ALL (%)" },
-        { data: "Exposure",                 title: "Very High Risk" },
-        { data: "Exposure_bracket",         title: "Very High Risk (%)" },
-        { data: "None_exposure",            title: "High Risk" },
-        { data: "None_exposure_bracket",    title: "High Risk (%)" },
-        { data: "ASMD",                     title: "ASMD" }
-      ],
-      searching: true,
-      ordering: true,
-      paging: true,
-      pageLength: 10,
-      destroy: true
-    });
+    // 顯示表格 wrapper（若你頁面有包一層）
+    $('#charTableWrapper').show();
   }
 }
 
 // 拉資料 + 繪圖
 async function fetchAndDrawChart({ study_period, age, sex, ascvd }) {
-  const base = `${BASE_URL}/characteristics/`;
-  const common = new URLSearchParams({ study_period, age, sex, ascvd });
-
+  // 1) 並行抓 scatter + table（後端兩個 action）
+  const qs = new URLSearchParams({ study_period, age, sex, ascvd });
   const [scatterResp, tableResp] = await Promise.all([
-    fetch(`${base}?${common.toString()}&action=scatter`),
-    fetch(`${base}?${common.toString()}&action=table`)
+    fetch(`${BASE_URL}/characteristics/?${qs.toString()}&action=scatter`),
+    fetch(`${BASE_URL}/characteristics/?${qs.toString()}&action=table`)
+  ]);
+  if (!scatterResp.ok || !tableResp.ok) {
+    console.error('char api error', scatterResp.status, tableResp.status);
+    return;
+  }
+
+  const [scatterData, tableData] = await Promise.all([
+    scatterResp.json(),
+    tableResp.json()
   ]);
 
-  // 各自檢查，但不要因其中一個失敗就全掛
-  let scatterData = { points: [] };
-  let tableData   = { rows: [] };
+  // 2) 更新全域 state
+  charState.filters = { study_period, age, sex, ascvd };
+  charState.points  = Array.isArray(scatterData.points) ? scatterData.points : [];
+  charState.rows    = Array.isArray(tableData.rows)     ? tableData.rows     : [];
 
-  if (scatterResp.ok) scatterData = await scatterResp.json();
-  else console.error('scatter api error', scatterResp.status);
+  // 3) 預設不預選任何變項 → 圖顯示全部
+  charState.selectedVars.clear();
 
-  if (tableResp.ok) tableData = await tableResp.json();
-  else console.error('table api error', tableResp.status);
+  // 4) 依目前 selection（空 = 全部）重繪圖；重建/重載表格
+  charScatter.buildFromSelection(charState);
+  charTable.buildOrReload(charState.rows);
 
-  // 畫散點圖
-  if (!charScatter) charScatter = new CharScatter('charScatter');
-  charScatter.build(scatterData.points || []);
-
-  // 畫表格（DataTables）
-  if (!charTable) charTable = new CharTable('charTable');
-  charTable.build(tableData.rows || []);
-
-  $("#charCharts").show();
-  $("#charTableWrapper").show();
-
-  // 自動捲動到圖
-  const target = document.getElementById("charCharts");
-  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  // 5) 顯示區塊並捲到圖
+  $('#charCharts').show();
+  document.getElementById('charCharts')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
