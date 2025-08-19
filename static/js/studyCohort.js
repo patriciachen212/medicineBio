@@ -1,3 +1,4 @@
+// 放 title 以及 study cohort 相關的js //
 // ===== 全域變數 =====
 let pieChart = null;
 let ageBarChart = null;
@@ -13,7 +14,7 @@ $(document).ready(function () {
   $("#search").on("click", function (e) {
     e.preventDefault();
     const selectedPeriod = $('input[name="study_period"]:checked').val();
-    fetch(`${BASE_URL}/api/get_flow_data/?study_period=${selectedPeriod}`)
+    fetch(`${BASE_URL}/studycohort/?api=flow&study_period=${selectedPeriod}`)
       .then(res => res.json())
       .then(data => {
         drawFlowChart(data);
@@ -77,7 +78,7 @@ function handleApplyClick() {
   resetCharts();
   $("#chartArea").show();
 
-  fetch(`${BASE_URL}/api/get_chart_data/?variable=${variable}&study_period=${studyPeriod}&subgroup=${subgroup}`)
+  fetch(`${BASE_URL}/studycohort/?api=chart&variable=${variable}&study_period=${studyPeriod}&subgroup=${subgroup}`)
     .then(res => res.json())
     .then(data => {
       const fullTitle = subgroup ? `Distribution of ${capLabel} & ${capSubLabel}` : `Distribution of ${capLabel}`;

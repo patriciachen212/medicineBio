@@ -65,10 +65,8 @@
                 <!-- 卡片內容 -->
                 <div class="card-body tab-content">
                     <div class="tab-pane fade show active" id="cohort" role="tabpanel">
-                        <h5 class="text-primary font-title">📝 Study Cohort</h5>
-                        
+                        <h5 class="text-primary font-title">📝 Study Cohort</h5>                     
                         <div id="cohortTextAndButtons" style="visibility: hidden; height: 0;">
-                            <!-- <svg id="flowChart" width="100%" height="1000" style="display: block; margin: 0 auto;"></svg> -->
                             <div id="flowChart" style="width:100%; height:550px;"></div>
                             <br>
                             <div class="text-center">
@@ -76,7 +74,7 @@
                                     Use the options below to display how selected variables are distributed within the cohort.<br>
                                     For example, selecting SEX will show the distribution of male and female patients across the cohort, age strata, and the follow-up start year.
                                 </p>
-                                <!-- study cohort 按鈕 -->
+                             
                                 <div class="mb-3">
                                     <h5 class="text-center fw-bold">Select Main Variable</h5>
                                     <div id="primaryButtons" class="button-group" role="radiogroup"></div>
@@ -104,8 +102,24 @@
                             </div>
                         </div>
                     </div>
+                    <div class="tab-pane fade" id="char" role="tabpanel">
+                        <h5 class="text-primary font-title">📊 Characteristics</h5>
+                        <div id="charSubgroupFilter" class="mb-3"></div>
+                        <div id="charCharts" style="display:none;">
+                            <!-- 散點圖 -->
+                            <div class="chart-block mb-3" style="height:600px;">
+                                <canvas id="charScatter"></canvas>
+                            </div>
+                            <div class="chart-block mb-3" style="height:600px;">
+                                <canvas id="charBox"></canvas>
+                            </div>
+                            <!-- 表格工具列 -->
+                            <div id="charTableWrapper" style="display:none; margin-top:20px;">
+                                <table id="charTable" class="display" style="width:100%"></table>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-
             </div>
         </div>
     </div>
@@ -113,5 +127,6 @@
 
 <script>const BASE_URL = "/drugbio/drug_web";</script>
 <link rel="stylesheet" href="{% static 'css/search.css' %}">
-<script src="{% static 'js/search.js' %}"></script>
+<script src="{% static 'js/studyCohort.js' %}"></script>
+<script src="{% static 'js/characteristics.js' %}"></script>
 {% endblock %}
