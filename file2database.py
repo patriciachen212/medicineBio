@@ -7,7 +7,7 @@ db_config = {
     "dbname": "drugbio",
     "user": "sgoiiyuan",
     "password": "624001479",
-    "host": "localhost",
+    "host": "140.116.214.140",
     "port": "5432",
 }
 
@@ -16,18 +16,18 @@ conn = psycopg2.connect(**db_config)
 print("✅ Connect database successful!")
 
 cursor = conn.cursor()
-cursor.execute('SET search_path TO data_0702')
+cursor.execute('SET search_path TO data_0806')
 conn.commit()
 
 # 建立 SQLAlchemy engine（pandas 用來寫入 DB）
 engine = create_engine(
     f"postgresql+psycopg2://{db_config['user']}:{db_config['password']}@{db_config['host']}:{db_config['port']}/{db_config['dbname']}",
-    connect_args={"options": "-c search_path=data_0702"}
+    connect_args={"options": "-c search_path=data_0806"}
 )
 
 # 多工作表讀取 + 寫入
-# excel_path = "data/Visualization_dummy_data_20250702.xlsx"
-excel_path = "data/Coding_table.xlsx"
+excel_path = "data/Visualization_dummy_data_20250806.xlsx"
+# excel_path = "data/Coding_table.xlsx"
 sheets = pd.ExcelFile(excel_path).sheet_names
 
 for sheet in sheets:

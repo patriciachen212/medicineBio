@@ -161,3 +161,9 @@ input[type="radio"].custom-radio:checked::before {
   position: relative;
 }
 
+/* === Chart 區域 === */
+#chartArea {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+}
