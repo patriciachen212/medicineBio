@@ -110,8 +110,17 @@
                             <div class="chart-block mb-3" style="height:600px;">
                                 <canvas id="charScatter"></canvas>
                             </div>
-                            <div class="chart-block mb-3" style="height:600px;">
-                                <canvas id="charBox"></canvas>
+                            <!-- 平均和盒狀圖 -->
+                            <div id="charCompareArea" class="mb-3">
+                                <div id="charMeanBoxWrap" class="mb-2 d-flex align-items-center gap-2">
+                                    <div class="btn-group" role="group" aria-label="Chart mode">
+                                    <button id="btnMean" type="button" class="btn btn-sm btn-primary">Mean ± 95% CI</button>
+                                    <button id="btnBox"  type="button" class="btn btn-sm btn-outline-primary">Box plot</button>
+                                    </div>
+                                </div>
+                                <div class="chart-block" style="height:420px;">
+                                    <canvas id="charMeanBox"></canvas>
+                                </div>
                             </div>
                             <!-- 表格工具列 -->
                             <div id="charTableWrapper" style="display:none; margin-top:20px;">

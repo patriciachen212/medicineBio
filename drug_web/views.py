@@ -506,34 +506,114 @@ class Characteristics(View):
         }
         return JsonResponse(data)
 
-    # 未完成
     def box(self, request):
+        """
+        回傳兩組資料：
+        - mean_points：菱形平均值 + 95%CI（1.96*SD），取 VarName 結尾 _mean
+        - box_points：盒鬚圖需要的 median/Q1/Q3，取 VarName 結尾 _median（bracket 為 'Q1 - Q3'）
+        （min/max 先不回傳）
+        """
         df, f = Characteristics.filtered_df(request)
 
-        # 只留類別變項：VarName 不含 mean/median/min/max
-        df = df[~df['VarName'].isin(['mean', 'median', 'min', 'max'])].copy()
-        df['exposure_pct']   = df['Exposure_bracket'].astype(float)
-        df['none_expo_pct']  = df['None_exposure_bracket'].astype(float)
-        df['asmd']           = df['SMD'].abs()
+        # 只留 _mean 或 _median 的列
+        df = df[df['VarName'].str.contains(r'_(mean|median)$', regex=True, na=False)].copy()
 
-        # 組輸出（去除缺值列）
-        out = df[['VarName','VarLabel','exposure_pct','none_expo_pct','asmd']].dropna()
+        # 拆 base/stat，例如 Age_mean -> base=Age, stat=mean
+        parts = df['VarName'].str.extract(r'^(?P<base>.+?)_(?P<stat>mean|median)$')
+        df['base'] = parts['base']
+        df['stat'] = parts['stat']
 
-        data = {
+        # 每個 base 的顯示名稱
+        label_map = df.groupby('base')['VarLabel'].first().to_dict()
+
+        def _to_float(x):
+            """將輸入轉為 float；遇到 NaN/inf 或轉換失敗則回傳 None。"""
+            try:
+                v = float(x)
+            except Exception:
+                return None
+            # 注意：float('nan') != float('nan')，用 pandas 判斷最穩
+            if pd.isna(v) or np.isinf(v):
+                return None
+            return v
+
+        def _parse_q1_q3(text):
+            # 'XX - YY' -> (Q1, Q3)
+            if isinstance(text, str):
+                m = re.match(r'\s*([-+]?\d*\.?\d+)\s*-\s*([-+]?\d*\.?\d+)\s*$', text)
+                if m: return (_to_float(m.group(1)), _to_float(m.group(2)))
+            return (None, None)
+
+        def mean_points(df_in):
+            rows = df_in[df_in['stat'] == 'mean']
+            out = []
+            for _, r in rows.iterrows():
+                base  = r['base']
+                label = label_map.get(base, r.get('VarLabel') or base)
+
+                exp_mean = _to_float(r.get('Exposure'))
+                exp_sd   = _to_float(r.get('Exposure_bracket'))
+                non_mean = _to_float(r.get('None_exposure'))
+                non_sd   = _to_float(r.get('None_exposure_bracket'))
+
+                def _ci(m, sd):
+                    if m is None or sd is None: return (None, None)
+                    return (m - 1.96*sd, m + 1.96*sd)
+
+                exp_ci_low, exp_ci_high = _ci(exp_mean, exp_sd)
+                non_ci_low, non_ci_high = _ci(non_mean, non_sd)
+
+                out.append({
+                    "var": base,
+                    "label": label,
+                    "exposure": {
+                        "mean": exp_mean,
+                        "ci_low": exp_ci_low, "ci_high": exp_ci_high
+                    },
+                    "none_exposure": {
+                        "mean": non_mean,
+                        "ci_low": non_ci_low, "ci_high": non_ci_high
+                    }
+                })
+            return out
+
+        def box_points(df_in):
+            rows = df_in.loc[df_in['stat'].eq('median')].copy()
+            out = []
+            for _, r in rows.iterrows():
+                base  = r['base']
+                label = (r.get('VarLabel') or label_map.get(base) or base)
+
+                exp_median = _to_float(r.get('Exposure'))
+                non_median = _to_float(r.get('None_exposure'))
+
+                exp_q1, exp_q3   = _parse_q1_q3(r.get('Exposure_bracket'))
+                non_q1, non_q3   = _parse_q1_q3(r.get('None_exposure_bracket'))
+
+                out.append({
+                    "var": base,
+                    "label": label,
+                    "exposure": {
+                        "median": exp_median, "q1": exp_q1, "q3": exp_q3,
+                    },
+                    "none_exposure": {
+                        "median": non_median, "q1": non_q1, "q3": non_q3
+                    }
+                })
+            return out
+
+        mean_pts = mean_points(df)
+        box_pts  = box_points(df)
+        # median的感覺抓錯資料
+        print(json.dumps(mean_pts, indent=2, ensure_ascii=False)) 
+        print("=====================================")
+        print(json.dumps(box_pts, indent=2, ensure_ascii=False))
+        return JsonResponse({
             "action": "box",
             "filters": f,
-            "points": [
-                {
-                    "var": r.VarName,
-                    "label": r.VarLabel,
-                    "exposure_pct": float(r.exposure_pct),
-                    "none_exposure_pct": float(r.none_exposure_pct),
-                    "asmd": float(r.asmd)
-                }
-                for _, r in out.iterrows()
-            ]
-        }
-        return JsonResponse(data)
+            "mean_points": mean_pts,  # 菱形 + 95%CI
+            "box_points": box_pts,    # 盒鬚圖（median/Q1/Q3）
+        }, json_dumps_params={"ensure_ascii": False})
 
     def table(self, request):
         """
