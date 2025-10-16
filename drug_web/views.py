@@ -176,8 +176,10 @@ class StudyCohort(View):
         
         def get_exposure_label(var_name):
             df_info = read_table('table0_study_info')
-            match = df_info[df_info['VarName'] == var_name]['VarLabel']
-            return match.values[0] if not match.empty else var_name
+            s = df_info['VarName'].astype(str).str.strip().str.lower()
+            target = str(var_name).strip().lower()
+            match = df_info.loc[s == target, 'VarLabel'].astype(str).str.strip()
+            return match.iloc[0] if not match.empty else var_name
 
         exposure_label = get_exposure_label("Exposure")
         none_exposure_label = get_exposure_label("None_exposure")
@@ -384,7 +386,7 @@ class StudyCohort(View):
                     f"{target}_group": varname,
                     "bars": bars
                 })
-            print(json.dumps(bars_result, indent=2, ensure_ascii=False))
+            # print(json.dumps(bars_result, indent=2, ensure_ascii=False))
             return bars_result
 
         # === Bar Chart: 年齡
@@ -557,8 +559,12 @@ class Characteristics(View):
                 non_sd   = _to_float(r.get('None_exposure_bracket'))
 
                 def _ci(m, sd):
-                    if m is None or sd is None: return (None, None)
-                    return (m - 1.96*sd, m + 1.96*sd)
+                    if m is None or sd is None:
+                        return (None, None)
+                    low  = m - 1.96 * sd
+                    high = m + 1.96 * sd
+                    # 任何低於 0 的 CI 端點直接設為 0，不呈現負數
+                    return (max(low, 0), max(high, 0))
 
                 exp_ci_low, exp_ci_high = _ci(exp_mean, exp_sd)
                 non_ci_low, non_ci_high = _ci(non_mean, non_sd)
@@ -604,10 +610,7 @@ class Characteristics(View):
 
         mean_pts = mean_points(df)
         box_pts  = box_points(df)
-        # median的感覺抓錯資料
-        print(json.dumps(mean_pts, indent=2, ensure_ascii=False)) 
-        print("=====================================")
-        print(json.dumps(box_pts, indent=2, ensure_ascii=False))
+
         return JsonResponse({
             "action": "box",
             "filters": f,
@@ -635,8 +638,9 @@ class Characteristics(View):
             return v
 
         rows = []
-        for _, r in df.iterrows():
+        for idx, r in df.iterrows():
             rows.append({
+                "no":    py(r.get('no')) if 'no' in df.columns else int(idx) + 1,
                 "var":  py(r.get('VarName')),
                 "label": py(r.get('VarLabel')),
                 "ALL":                   py(r.get('ALL')),

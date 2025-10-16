@@ -253,27 +253,28 @@ class CharScatter {
     this.canvasId = canvasId;
     this.chart = null;
   }
-  
+
   static colorByASMD(asmd) {
     const v = Math.abs(Number(asmd ?? 0));
     if (v < 0.1) return '#82d6ab';   // 綠
-    if (v <= 0.3) return '#7ac7f4';  // 黃
+    if (v <= 0.3) return '#7ac7f4';  // 藍
     return '#f8a8b9';                // 紅
   }
-  
-  static diagonalLine(step = 10) {
-    return Array.from({ length: 101 / step + 1 }, (_, i) => {
+
+  static diagonalLine(max) {
+    const step = Math.ceil(max / 10);
+    return Array.from({ length: 11 }, (_, i) => {
       const v = i * step;
       return { x: v, y: v };
     });
   }
-  
+
   buildFromSelection(state) {
-  const useAll = !state || state.selectedVars.size === 0;
-  const points = useAll
-  ? (state?.points || [])
-  : (state.points || []).filter(p => state.selectedVars.has(p.var));
-  this.build(points);
+    const useAll = !state || state.selectedVars.size === 0;
+    const points = useAll
+      ? (state?.points || [])
+      : (state.points || []).filter(p => state.selectedVars.has(p.var));
+    this.build(points);
   }
 
   build(points = []) {
@@ -281,16 +282,29 @@ class CharScatter {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (this.chart) this.chart.destroy();
-    
+
+    // === 動態決定軸範圍 ===
+    const xs = points.map(p => p.none_exposure_pct);
+    const ys = points.map(p => p.exposure_pct);
+    const xMin = Math.min(...xs);
+    const xMax = Math.max(...xs);
+    const yMin = Math.min(...ys);
+    const yMax = Math.max(...ys);
+    // 加上 buffer（避免點或文字被切掉）
+    const padX = (xMax - xMin) * 0.1 || 5;
+    const padY = (yMax - yMin) * 0.1 || 5;
+    const xRange = [xMin - padX, xMax + padX];
+    const yRange = [yMin - padY, yMax + padY];
+
     const data = points.map(p => ({
       x: p.none_exposure_pct,
       y: p.exposure_pct,
       _label: p.label || p.var,
       _asmd: p.asmd
     }));
-    
-    const line = CharScatter.diagonalLine(10);
-    
+
+    const line = CharScatter.diagonalLine(Math.max(xRange[1], yRange[1]));
+
     this.chart = new Chart(ctx, {
       type: 'scatter',
       data: {
@@ -319,6 +333,15 @@ class CharScatter {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: {
+          // 根據軸自動給 padding，避免左下角被切
+          padding(ctx) {
+            const { scales } = ctx.chart;
+            const leftPad = scales?.y?.title?.display ? 80 : 60;
+            const bottomPad = scales?.x?.title?.display ? 60 : 40;
+            return { top: 30, right: 80, bottom: bottomPad, left: leftPad };
+          }
+        },
         plugins: {
           legend: { display: false },
           title: {
@@ -338,8 +361,8 @@ class CharScatter {
                 const a = (d._asmd == null) ? 'NA' : Math.abs(d._asmd).toFixed(3);
                 return [
                   d._label,
-                  `None-exposure: ${x}%`,
-                  `Exposure: ${y}%`,
+                  `High-risk group: ${x}%`,
+                  `Very high-risk group: ${y}%`,
                   `ASMD: ${a}`
                 ];
               }
@@ -348,12 +371,30 @@ class CharScatter {
         },
         scales: {
           x: {
-          title: { display: true, text: 'Proportions of Characteristics in High Risk Patients (%)', font: { size: 14 } },
-          min: 0, max: 100, ticks: { stepSize: 10, font: { size: 12 } }
+            title: {
+              display: true,
+              text: 'Proportions of Characteristics in High Risk Patients (%)',
+              font: { size: 14 },
+              padding: { top: 10 }
+            },
+            beginAtZero: false,   // ✅ 關掉自動從 0 開始
+            grace: '10%',         // ✅ 在左右兩端加緩衝
+            min: xRange[0],
+            max: xRange[1],
+            ticks: { font: { size: 12 } }
           },
           y: {
-          title: { display: true, text: 'Proportions of Characteristics in Very High Risk Patients (%)', font: { size: 14 } },
-          min: 0, max: 100, ticks: { stepSize: 10, font: { size: 12 } }
+            title: {
+              display: true,
+              text: 'Proportions of Characteristics in Very High Risk Patients (%)',
+              font: { size: 14 },
+              padding: { bottom: 10 }
+            },
+            beginAtZero: false,   // ✅ 關掉自動從 0 開始
+            grace: '10%',         // ✅ 在上下兩端加緩衝
+            min: yRange[0],
+            max: yRange[1],
+            ticks: { font: { size: 12 } }
           }
         }
       },
@@ -650,7 +691,7 @@ class CharBox {
       data: {
         datasets: [
           {
-            label: 'Exposure',
+            label: 'Very high-risk group',
             data: exp,
             _withErrorBar: true,
             pointStyle: 'rectRot',
@@ -660,7 +701,7 @@ class CharBox {
             borderColor: CharBox.COLORS.exposure
           },
           {
-            label: 'None-exposure',
+            label: 'High-risk group',
             data: non,
             _withErrorBar: true,
             pointStyle: 'rectRot',
@@ -716,7 +757,7 @@ class CharBox {
               }
             }
           },
-          title: { display: true, text: 'Mean ± 95% CI (Exposure vs None-exposure)' }
+          title: { display: true, text: 'Mean ± 95% CI (Very high-risk group vs High-risk group)' }
         }
       },
       plugins: [CharBox.HorizontalErrorBars]
@@ -762,7 +803,7 @@ class CharBox {
       data: {
         datasets: [
           {
-            label: 'Exposure',
+            label: 'Very high-risk group',
             data: exp,
             _boxlike: true,
             backgroundColor: CharBox.COLORS.exposureFill,
@@ -772,7 +813,7 @@ class CharBox {
             pointHitRadius: 20
           },
           {
-            label: 'None-exposure',
+            label: 'High-risk group',
             data: non,
             _boxlike: true,
             backgroundColor: CharBox.COLORS.noneFill,
@@ -829,7 +870,7 @@ class CharBox {
               }
             }
           },
-          title: { display: true, text: 'Horizontal Boxplot (Exposure vs None-exposure)' }
+          title: { display: true, text: 'Horizontal Boxplot (Very high-risk group vs High-risk group)' }
         }
       },
       plugins: [CharBox.HorizontalBoxes]
@@ -863,13 +904,14 @@ class CharTable {
           return `<input type="checkbox" class="char-var-check" data-var="${v}" ${checked}>`;
         }
       },
+      { title: 'No',                     data: 'no' },
       { title: 'VarLabel',               data: 'label' },
       { title: 'ALL',                    data: 'ALL' },
       { title: 'ALL (%)',                data: 'ALL_bracket' },
-      { title: 'Exposure (Very high)',   data: 'Exposure' },
-      { title: 'Exposure (%)',           data: 'Exposure_bracket' },
-      { title: 'None-exposure (High)',   data: 'None_exposure' },
-      { title: 'None-exposure (%)',      data: 'None_exposure_bracket' },
+      { title: 'Very high-risk group',   data: 'Exposure' },
+      { title: 'Very high-risk group (%)',           data: 'Exposure_bracket' },
+      { title: 'High-risk group',   data: 'None_exposure' },
+      { title: 'High-risk group (%)',      data: 'None_exposure_bracket' },
       { title: 'ASMD',                   data: 'ASMD' }
     ];
 
@@ -878,11 +920,16 @@ class CharTable {
         data: rows,
         columns,
         deferRender: true,
-        autoWidth: false,
-        pageLength: 10,
-        lengthMenu: [10, 25, 50, 100],
+        autoWidth: true,
+        paging: false, 
+        lengthChange: false,
+        fixedHeader: true,
+        scrollX: true,
         order: [[1, 'asc']],
         dom: '<"top"f<"char-actions d-inline-flex gap-2 ms-2">>t<"bottom"lip>',
+        columnDefs: [
+          { targets: '_all', className: 'dt-head-center dt-body-center align-middle' }
+        ],
         initComplete: () => {
           const $act = $('.char-actions');
           if ($act.children().length === 0) {
@@ -929,7 +976,13 @@ class CharTable {
       });
     }
 
-    // 顯示表格 wrapper（若你頁面有包一層）
     $('#charTableWrapper').show();
+    if (this.dt && this.dt.fixedHeader && typeof this.dt.fixedHeader.adjust === 'function') {
+    setTimeout(() => {
+      this.dt.fixedHeader.adjust();
+      this.dt.columns.adjust();
+    }, 100);
+
+  }
   }
 }

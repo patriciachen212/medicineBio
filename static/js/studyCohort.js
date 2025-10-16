@@ -1,558 +1,538 @@
-// 放 title 以及 study cohort 相關的js //
-// ===== 全域變數 =====
-let pieChart = null;
-let ageBarChart = null;
-let yearBarChart = null;
+// ============================
+// Utilities (colors, text, etc.)
+// ============================
+const Utils = (() => {
+  const baseColors = ['#ff6384', '#36a2eb', '#4bc0c0', '#ff9f40', '#9966ff', '#ffce56'];
+  const assignedColorMap = {}; // shared legendColor + groupColor
 
-$(document).ready(function () {
-  fetchTitleAndInit();
-
-  // Apply 點擊事件
-  $("#applyFilterBtn").on("click", handleApplyClick);
-
-  // Flow chart 查詢事件
-  $("#search").on("click", function (e) {
-    e.preventDefault();
-    const selectedPeriod = $('input[name="study_period"]:checked').val();
-    fetch(`${BASE_URL}/studycohort/?api=flow&study_period=${selectedPeriod}`)
-      .then(res => res.json())
-      .then(data => {
-        drawFlowChart(data);
-        $("#cohortTextAndButtons").css({ visibility: "visible", height: "auto" }).hide().fadeIn();
-      });
-  });
-
-  // Clear 清除事件
-  $("#clear").on("click", () => location.reload());
-});
- 
-function fetchTitleAndInit() {
-  fetch(`${BASE_URL}/api/get_title/`)
-    .then(res => res.json())
-    .then(data => {
-      // 填入標題資訊
-      $("#studyTitle").text(data.study_full_name || "No Title");
-      $("#studyAuthors").text(data.aurthorship || "No Authors");
-      $("#updateDate").text(`Update date: ${data.update_date || "N/A"}`);
-      $("#study_description").html(`<span style="font-weight: 700; font-size: 1.0rem;">Study Description:</span><br>
-        <span style="display: inline-block; text-align: justify;">${data.Study_description || "N/A"}</span>`);
-
-      // 處理 primary & secondary buttons
-      const varMap = {
-        "Very high-risk or high risk group": "exposure",
-        "Sex": "Sex",
-        "Age Groups": "age_group",
-        "History of ASCVD": "hx_ASCVD"
-      };
-
-      const primaryItems = Object.keys(data)
-        .filter(k => k.startsWith("subgroup"))
-        .map(k => ({
-          value: varMap[data[k]],
-          label: data[k]
-        }));
-
-      renderRadioGroup("primaryButtons", "main", primaryItems);
-      renderRadioGroup("secondaryButtons", "secondary", primaryItems);
-
-      $("#primaryButtons").on("change", "input[name='main']", function () {
-        const selectedMain = $("input[name='main']:checked").val();
-        const filtered = primaryItems.filter(item => item.value !== selectedMain);
-        renderRadioGroup("secondaryButtons", "secondary", filtered);
-      });
-    });
-}
-
-function handleApplyClick() {
-  const selectedPrimary = $("input[name='main']:checked").map((_, el) => el.value).get();
-  const selectedSecondary = $("input[name='secondary']:checked").map((_, el) => el.value).get();
-  const studyPeriod = $('input[name="study_period"]:checked').val();
-
-  if (selectedPrimary.length === 0) return alert("Please select at least one main variable.");
-
-  const variable = selectedPrimary[0];
-  const subgroup = selectedSecondary[0] || "";
-  const capLabel = capitalize($(`input[name='main'][value='${variable}']`).next("label").text());
-  const capSubLabel = subgroup ? capitalize($(`input[name='secondary'][value='${subgroup}']`).next("label").text()) : "";
-
-  resetCharts();
-  $("#chartArea").show();
-
-  fetch(`${BASE_URL}/studycohort/?api=chart&variable=${variable}&study_period=${studyPeriod}&subgroup=${subgroup}`)
-    .then(res => res.json())
-    .then(data => {
-      const fullTitle = subgroup ? `Distribution of ${capLabel} & ${capSubLabel}` : `Distribution of ${capLabel}`;
-      drawPieChart(data.pie, fullTitle);
-
-      [
-        { key: "age_bar", id: "ageBarChartCanvas", label: "by Decade of Age" },
-        { key: "year_bar", id: "yearBarChartCanvas", label: "by Calendar Year" }
-      ].forEach(({ key, id, label }) => {
-        const title = subgroup ? `Distribution of ${capLabel} & ${capSubLabel} ${label}` : `Distribution of ${capLabel} ${label}`;
-        drawBarChart(data[key], id, title);
-      });
-    });
-}
-
-function resetCharts() {
-  if (pieChart) pieChart.destroy(); pieChart = null;
-  if (ageBarChart) ageBarChart.destroy(); ageBarChart = null;
-  if (yearBarChart) yearBarChart.destroy(); yearBarChart = null;
-
-  $("#pieChartGroupContainer").empty();
-  $("#ageBarChartCanvas").replaceWith('<canvas id="ageBarChartCanvas" height="600"></canvas>');
-  $("#yearBarChartCanvas").replaceWith('<canvas id="yearBarChartCanvas" height="600"></canvas>');
-}
-
-function capitalize(str) {
-  return str.charAt(0).toUpperCase() + str.slice(1);
-}
-
-// ===== study cohort 流程圖相關 ===== //
-function drawFlowChart(data) {
-  const $ = go.GraphObject.make;
-
-  const diagram = $(go.Diagram, "flowChart", {
-    initialContentAlignment: go.Spot.Center,
-    layout: $(go.Layout), // 停用自動排版，手動位置
-    "undoManager.isEnabled": false,
-    "scrollMode": "document",                // ✅ 正確寫法：允許滾動範圍為圖形內容
-    "panningTool.isEnabled": false,          // ✅ 禁止滑鼠拖動整張圖
-    "draggingTool.isEnabled": false,         // ✅ 禁止拖動節點（搭配 nodeTemplate 裡的 movable: false）
-    "allowVerticalScroll": false   
-  });
-
-  // 🟩 一般節點樣式
-  diagram.nodeTemplate = $(
-    go.Node, "Auto",
-    { locationSpot: go.Spot.Center, movable: false },
-    new go.Binding("location", "loc", go.Point.parse).makeTwoWay(go.Point.stringify),
-
-    $(go.Shape, "RoundedRectangle", {
-      strokeWidth: 1, stroke: "#000"
-    }, new go.Binding("fill", "color")),
-
-    // ✅ 這裡是替代區塊
-    $(go.Panel, "Vertical",
-      { margin: 8 },
-
-      // ✅ 第一行標題（粗體 Karla）
-      $(go.TextBlock, {
-        font: "700 15px Karla",
-        textAlign: "center",
-        alignment: go.Spot.Center
-      }, new go.Binding("text", "title")),
-
-      // ✅ 第二段內文（Karla）
-      $(go.TextBlock, {
-        font: "400 14px Karla",
-        wrap: go.TextBlock.WrapFit,
-        width: 1000,
-        textAlign: "left",
-        alignment: go.Spot.Center
-      }, new go.Binding("text", "details"))
-    )
-  );
-
-
-  // 🟧 隱藏節點樣式（透明無框）
-  diagram.nodeTemplateMap.add("invisible",
-    $(go.Node, "Auto",
-      { locationSpot: go.Spot.Center },
-      new go.Binding("location", "loc", go.Point.parse).makeTwoWay(go.Point.stringify),
-      $(go.Shape, "Rectangle", {
-        fill: null, stroke: null  // 完全透明
-      }),
-      $(go.TextBlock, { visible: false })
-    )
-  );
-
-  // 🔵 連線樣式
-  diagram.linkTemplate = $(
-    go.Link,
-    {
-      routing: go.Link.Orthogonal,
-      curve: go.Link.None,
-      corner: 10,
-      selectable: false
-    },
-    $(go.Shape, { stroke: "#aaa", strokeWidth: 2 }),
-    $(go.Shape, { toArrow: "Standard", fill: "#aaa", stroke: null })
-  );
-
-  const includeLabel = formatLabel(data.include.label, data.include.details);
-  const excludeLabel = formatLabel(data.exclude.label, data.exclude.details);
-  const targetLabel = formatTargetLabel(data.target.label);
-  // 📦 節點資料
-  const nodeDataArray = [
-    {
-      key: "include",
-      ...includeLabel, 
-      color: "#eef",
-      loc: "300 0"
-    },
-    {
-      key: "target",
-      ...targetLabel,
-      color: "#efe",
-      loc: "300 300"
-    },
-    {
-      key: "exclude_anchor",
-      category: "invisible",
-      loc: "300 150"
-    },
-    {
-      key: "exclude",
-      ...excludeLabel,
-      color: "#fee",
-      loc: "600 150"
-    }
-  ];
-
-
-  // 🔗 連線資料
-  const linkDataArray = [
-    { from: "include", to: "target", fromSpot: "Bottom", toSpot: "Top" },
-    { from: "include", to: "exclude_anchor", fromSpot: "Bottom", toSpot: "Top" },
-    { from: "exclude_anchor", to: "exclude", fromSpot: "Right", toSpot: "Left" }
-  ];
-
-  // 🔽 加入 exposure 分支節點
-  (data.target.details || []).forEach((l, i) => {
-    const id = "exp" + i;
-    const label = formatTargetLabel(typeof l === "string" ? l : l.label);
-    nodeDataArray.push({
-      key: id,
-      ...label,
-      color: "#fff",
-      loc: `${150 + i * 300} 450`
-    });
-    linkDataArray.push({ from: "target", to: id, fromSpot: "Bottom", toSpot: "Top" });
-  });
-
-  // 📌 設定模型資料
-  diagram.model = new go.GraphLinksModel(nodeDataArray, linkDataArray);
-}
-
-function formatNumbers(text) {
-  return text.replace(/(n=)(\d{1,})(?!\d)/g, (match, prefix, number) => {
-    return prefix + Number(number).toLocaleString();
-  });
-}
-
-function formatLabel(title, details) {
-  const detailLines = [];
-
-  details.forEach(item => {
-    if (typeof item === "string") {
-      detailLines.push("  " + item);
-    } else {
-      detailLines.push("  " + item.label);
-      (item.children || []).forEach(child => {
-        detailLines.push("    - " + child);
-      });
-    }
-  });
-
-  return {
-    title: formatNumbers(title),                          // 第一行：粗體
-    details: formatNumbers(detailLines.join("\n"))        // 其餘：內文
-  };
-}
-
-function formatTargetLabel(label) {
-  const match = label.match(/^(.+?)\s*\((n=.*)\)$/);
-  const title = match ? match[1] : label;
-  const count = match ? formatNumbers(match[2]) : "";
-  return {
-    title: title,
-    details: count ? `(${count})` : ""
-  };
-}
-
-function centerGraph(svg, g, inner) {
-  const graphWidth = g.graph().width;
-  const svgWidth = svg.node().getBoundingClientRect().width;
-  const xOffset = (svgWidth - graphWidth) / 2;
-  inner.attr("transform", `translate(${xOffset},50)`);
-}
-
-// ===== study cohort pie和 bar 圖相關 ===== //
-const baseColors = ['#ff6384', '#36a2eb', '#4bc0c0', '#ff9f40', '#9966ff', '#ffce56'];
-const assignedColorMap = {};  // 可當作 legendColor + groupColor 統一用
-
-function hexToRgba(hex, alpha = 1.0) {
-  const bigint = parseInt(hex.replace("#", ""), 16);
-  const r = (bigint >> 16) & 255;
-  const g = (bigint >> 8) & 255;
-  const b = bigint & 255;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-/**
- * 通用取色工具，key 可為主群組、子群組或 label
- * @param {string} key - 要配色的名稱
- * @param {object} opts - 額外選項
- *    index: 自定顏色順序索引
- *    alpha: 若為 rgba，設定透明度（預設 1.0）
- *    baseHex: 若為子群組，可以指定主色
- */
-function assignColor(key, opts = {}) {
-  const { index = null, alpha = 1.0, baseHex = null } = opts;
-
-  if (!assignedColorMap[key]) {
-    let colorHex;
-
-    if (baseHex) {
-      // 子群組或透明變化色
-      colorHex = hexToRgba(baseHex, alpha);
-    } else {
-      const colorIdx = index ?? Object.keys(assignedColorMap).length;
-      colorHex = baseColors[colorIdx % baseColors.length];
-    }
-
-    assignedColorMap[key] = colorHex;
+  function hexToRgba(hex, alpha = 1.0) {
+    const bigint = parseInt(hex.replace('#', ''), 16);
+    const r = (bigint >> 16) & 255;
+    const g = (bigint >> 8) & 255;
+    const b = bigint & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
-  return assignedColorMap[key];
-}
+  function assignColor(key, opts = {}) {
+    const { index = null, alpha = 1.0, baseHex = null } = opts;
+    if (!assignedColorMap[key]) {
+      let colorHex;
+      if (baseHex) {
+        colorHex = hexToRgba(baseHex, alpha);
+      } else {
+        const colorIdx = index ?? Object.keys(assignedColorMap).length;
+        colorHex = baseColors[colorIdx % baseColors.length];
+      }
+      assignedColorMap[key] = colorHex;
+    }
+    return assignedColorMap[key];
+  }
 
-let legendColor = {}; // 讓 pie 和 bar 共用於存儲圖例顏色
-function drawPieChart(pieData, chartTitle) {
-  const container = $("#pieChartGroupContainer");
-  container.empty();
+  function resetAssignedColors() {
+    Object.keys(assignedColorMap).forEach(k => delete assignedColorMap[k]);
+  }
 
-  const canvasId = "pieChartCanvas";
-  const canvas = document.getElementById(canvasId);
-  const ctx = canvas.getContext('2d');
+  const capitalize = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
-  const isGroupedFlat = pieData.length > 0 && pieData[0].main_group && pieData[0].subgroup;
+  function formatNumbers(text) {
+    return text.replace(/(n=)(\d{1,})(?!\d)/g, (match, prefix, number) => prefix + Number(number).toLocaleString());
+  }
 
-  if (pieChart) pieChart.destroy();
+  return { baseColors, assignColor, hexToRgba, resetAssignedColors, capitalize, formatNumbers };
+})();
 
-  if (isGroupedFlat) {
-    const mainGroups = [...new Set(pieData.map(d => d.main_group))];
-    const groupOrderMap = Object.fromEntries(mainGroups.map((g, i) => [g, i]));
+// ============================
+// Title & Subgroup buttons
+// ============================
+class TitleManager {
+  constructor({ titleSel, authorsSel, updateSel, descSel, primaryContainer, secondaryContainer }) {
+    this.$title = $(titleSel);
+    this.$authors = $(authorsSel);
+    this.$update = $(updateSel);
+    this.$desc = $(descSel);
+    this.$primary = $(primaryContainer);
+    this.$secondary = $(secondaryContainer);
+    this.primaryItems = [];
+  }
 
-    mainGroups.forEach((group, i) => assignColor(group, { index: i }));
+  async init() {
+    const res = await fetch(`${BASE_URL}/api/get_title/`);
+    const data = await res.json();
 
-    pieData.sort((a, b) => {
-      const groupOrderA = groupOrderMap[a.main_group];
-      const groupOrderB = groupOrderMap[b.main_group];
-      if (groupOrderA !== groupOrderB) return groupOrderA - groupOrderB;
-      return a.subgroup.localeCompare(b.subgroup); 
+    // Fill title info
+    this.$title.text(data.study_full_name || 'No Title');
+    this.$authors.text(data.aurthorship || 'No Authors');
+    this.$update.text(`Update date: ${data.update_date || 'N/A'}`);
+    this.$desc.html(`<span style="font-weight:700;font-size:1.0rem;">Study Description:</span><br>
+      <span style="display:inline-block;text-align:justify;">${data.Study_description || 'N/A'}</span>`);
+
+    // Buttons
+    const varMap = {
+      'Very high-risk or high risk group': 'exposure',
+      'Sex': 'Sex',
+      'Age Groups': 'age_group',
+      'History of ASCVD': 'hx_ASCVD'
+    };
+
+    this.primaryItems = Object.keys(data)
+      .filter(k => k.startsWith('subgroup'))
+      .map(k => ({ value: varMap[data[k]], label: data[k] }));
+
+    this.renderRadioGroup(this.$primary, 'main', this.primaryItems, true);
+    this.renderRadioGroup(this.$secondary, 'secondary', this.primaryItems, false);
+
+    // keep secondary in sync
+    this.$primary.on('change', "input[name='main']", () => {
+      const selectedMain = $("input[name='main']:checked").val();
+      const filtered = this.primaryItems.filter(item => item.value !== selectedMain);
+      this.renderRadioGroup(this.$secondary, 'secondary', filtered, false);
     });
+  }
 
-    const subgroupCountMap = {};
-    pieData.forEach(d => {
-      const g = d.main_group;
-      subgroupCountMap[g] = (subgroupCountMap[g] || 0) + 1;
-    });
-
-    const labels = pieData.map(d => `${d.main_group} - ${d.subgroup}`);
-    const data = pieData.map(d => d.count);
-    const backgroundColors = pieData.map(d => {
-      const total = subgroupCountMap[d.main_group];
-      const index = pieData.filter(x => x.main_group === d.main_group)
-                           .findIndex(x => x.subgroup === d.subgroup);
-      const step = 0.6 / Math.max(total - 1, 1);
-      const alpha = 1 - index * step;
-      const baseColor = assignColor(d.main_group);
-      return assignColor(`${d.main_group} - ${d.subgroup}`, { baseHex: baseColor, alpha });
-    });
-
-    pieChart = new Chart(ctx, {
-      type: 'pie',
-      data: {
-        labels,
-        datasets: [{ data, backgroundColor: backgroundColors }]
-      },
-      options: {
-        responsive: true,
-        // maintainAspectRatio: true,
-        // aspectRatio: 1,
-        plugins: {
-          title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 5 } },
-          legend: { position: 'top', onClick: null },
-          datalabels: {
-            color: '#fff',
-            formatter: (value, context) => {
-              const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-              const percentage = ((value / total) * 100).toFixed(1);
-              return `${value.toLocaleString()}\n(${percentage}%)`;
-            },
-            font: { weight: 'bold', size: 14 }
-          }
-        }
-      },
-      plugins: [ChartDataLabels]
-    });
-
-  } else {
-    const labels = pieData.map(d => d.label);
-    const data = pieData.map(d => d.count);
-    const backgroundColors = labels.map((l, i) => assignColor(l, { index: i }));
-
-    pieChart = new Chart(ctx, {
-      type: 'pie',
-      data: {
-        labels,
-        datasets: [{ data, backgroundColor: backgroundColors }]
-      },
-      options: {
-        responsive: true,
-        plugins: {
-          title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 5 } },
-          legend: { position: 'top', onClick: null },
-          datalabels: {
-            color: '#fff',
-            formatter: (value, context) => {
-              const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-              const percentage = ((value / total) * 100).toFixed(1);
-              return `${value.toLocaleString()}\n(${percentage}%)`;
-            },
-            font: { weight: 'bold', size: 14 }
-          }
-        }
-      },
-      plugins: [ChartDataLabels]
+  renderRadioGroup($container, name, items, isPrimary) {
+    $container.empty();
+    items.forEach(({ value, label }) => {
+      const id = `${name}_${value}`;
+      const btnColor = isPrimary ? 'btn-blue' : 'btn-pink';
+      const group = $(`
+        <div class="radio-wrapper d-inline-block m-1">
+          <input type="radio" class="custom-radio" name="${name}" id="${id}" value="${value}" autocomplete="off">
+          <label class="${btnColor} font-body-bold" for="${id}">${label}</label>
+        </div>
+      `);
+      $container.append(group);
     });
   }
 }
 
-function drawBarChart(barData, canvasId, chartTitle) {
-  const ctx = document.getElementById(canvasId).getContext("2d");
-  if (canvasId === "ageBarChartCanvas" && ageBarChart) ageBarChart.destroy();
-  if (canvasId === "yearBarChartCanvas" && yearBarChart) yearBarChart.destroy();
-
-  const groupKey = canvasId === "ageBarChartCanvas" ? "age_group" : "year_group";
-
-  const xLabels = [];
-  const subgroups = new Set();
-  const mainGroups = new Set();
-  const dataMap = {}; // { xLabel: { main_group: { subgroup: count } } }
-
-  barData.forEach(entry => {
-    const xLabel = entry[groupKey]
-      .replace(/^age/, "")
-      .replace(/^index_year_/, "")
-      .replace("to", "-");
-    xLabels.push(xLabel);
-    if (!dataMap[xLabel]) dataMap[xLabel] = {};
-
-    entry.bars.forEach(b => {
-      const main = b.main_group;
-      const sub = b.subgroup || ""; // ✅ 若無 subgroup，給空字串
-      subgroups.add(sub);
-      mainGroups.add(main);
-
-      if (!dataMap[xLabel][main]) dataMap[xLabel][main] = {};
-      dataMap[xLabel][main][sub] = b.count / 1000;
-    });
-  });
-
-  const sortedSubgroups = [...subgroups];
-  const sortedMainGroups = [...mainGroups];
-
-  // 先指定主色
-  sortedMainGroups.forEach((main, i) => assignColor(main, { index: i }));
-
-  const datasets = [];
-
-  // ✅ 判斷是否有 subgroup：有就堆疊，沒有就一般 grouped bar
-  if (sortedSubgroups.length === 1 && sortedSubgroups[0] === "") {
-    // ✅ 單層主變項，無 subgroup
-    sortedMainGroups.forEach((main, i) => {
-      const baseColor = assignColor(main);
-      datasets.push({
-        label: main,
-        backgroundColor: baseColor,
-        data: xLabels.map(x => dataMap[x]?.[main]?.[""] ?? 0)
-      });
-    });
-  } else {
-    // ✅ 有 subgroup，照 stack 邏輯處理
-    sortedMainGroups.forEach(main => {
-      const baseColor = assignColor(main);
-      sortedSubgroups.forEach((sub, i, allSubs) => {
-        const alpha = 1 - (i * 0.6 / Math.max(allSubs.length - 1, 1));
-        const color = assignColor(`${main}-${sub}`, { baseHex: baseColor, alpha });
-
-        datasets.push({
-          label: `${main} - ${sub}`,
-          stack: main,
-          backgroundColor: color,
-          data: xLabels.map(x => dataMap[x]?.[main]?.[sub] ?? 0)
-        });
-      });
-    });
+// ============================
+// Pie Chart
+// ============================
+class PieChart {
+  constructor({ canvasId }) {
+    this.canvasId = canvasId;
+    this.chart = null;
   }
 
-  const chart = new Chart(ctx, {
-    type: "bar",
-    data: {
-      labels: xLabels,
-      datasets
-    },
-    options: {
-      responsive: true,
-      plugins: {
-        title: {
-          display: true,
-          text: chartTitle,
-          font: { size: 18 },
-          padding: { bottom: 10 }
-        },
-        legend: {
-          position: "top",
-          onClick: null
-        },
-        tooltip: {
-          callbacks: {
-            title: (ctx) => ctx[0].label,
-            label: (context) => {
-              const value = context.raw;
-              return `${context.dataset.label}: ${(value * 1000).toLocaleString()}`;
+  reset() {
+    if (this.chart) {
+      this.chart.destroy();
+      this.chart = null;
+    }
+  }
+
+  draw(pieData, chartTitle) {
+    const canvas = document.getElementById(this.canvasId);
+    const ctx = canvas.getContext('2d');
+
+    // detect grouped-flat format
+    const isGroupedFlat = pieData.length > 0 && pieData[0].main_group && pieData[0].subgroup;
+
+    this.reset();
+
+    if (isGroupedFlat) {
+      const mainGroups = [...new Set(pieData.map(d => d.main_group))];
+      const groupOrderMap = Object.fromEntries(mainGroups.map((g, i) => [g, i]));
+      mainGroups.forEach((g, i) => Utils.assignColor(g, { index: i }));
+
+      pieData.sort((a, b) => {
+        const ga = groupOrderMap[a.main_group];
+        const gb = groupOrderMap[b.main_group];
+        if (ga !== gb) return ga - gb;
+        return a.subgroup.localeCompare(b.subgroup);
+      });
+
+      const subgroupCountMap = {};
+      pieData.forEach(d => subgroupCountMap[d.main_group] = (subgroupCountMap[d.main_group] || 0) + 1);
+
+      const labels = pieData.map(d => `${d.main_group} - ${d.subgroup}`);
+      const data = pieData.map(d => d.count);
+      const backgroundColors = pieData.map(d => {
+        const total = subgroupCountMap[d.main_group];
+        const index = pieData.filter(x => x.main_group === d.main_group).findIndex(x => x.subgroup === d.subgroup);
+        const step = 0.6 / Math.max(total - 1, 1);
+        const alpha = 1 - index * step;
+        const baseColor = Utils.assignColor(d.main_group);
+        return Utils.assignColor(`${d.main_group} - ${d.subgroup}`, { baseHex: baseColor, alpha });
+      });
+
+      this.chart = new Chart(ctx, {
+        type: 'pie',
+        data: { labels, datasets: [{ data, backgroundColor: backgroundColors }] },
+        options: {
+          responsive: true,
+          plugins: {
+            title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 5 } },
+            legend: { position: 'top', onClick: null },
+            datalabels: {
+              color: '#fff',
+              formatter: (value, context) => {
+                const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                const percentage = ((value / total) * 100).toFixed(1);
+                return `${value.toLocaleString()}\n(${percentage}%)`;
+              },
+              font: { weight: 'bold', size: 14 }
             }
           }
-        }
-      },
-      scales: {
-        x: {
-          stacked: sortedSubgroups.length > 1,  // ✅ 有 subgroup 才 stack
-          title: { display: false }
         },
-        y: {
-          stacked: sortedSubgroups.length > 1,
-          beginAtZero: true,
-          title: { display: true, text: "thousands" }
+        plugins: [ChartDataLabels]
+      });
+    } else {
+      const labels = pieData.map(d => d.label);
+      const data = pieData.map(d => d.count);
+      const backgroundColors = labels.map((l, i) => Utils.assignColor(l, { index: i }));
+
+      this.chart = new Chart(ctx, {
+        type: 'pie',
+        data: { labels, datasets: [{ data, backgroundColor: backgroundColors }] },
+        options: {
+          responsive: true,
+          plugins: {
+            title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 5 } },
+            legend: { position: 'top', onClick: null },
+            datalabels: {
+              color: '#fff',
+              formatter: (value, context) => {
+                const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                const percentage = ((value / total) * 100).toFixed(1);
+                return `${value.toLocaleString()}\n(${percentage}%)`;
+              },
+              font: { weight: 'bold', size: 14 }
+            }
+          }
+        },
+        plugins: [ChartDataLabels]
+      });
+    }
+  }
+}
+
+// ============================
+// Bar Charts (age & year)
+// ============================
+class BarCharts {
+  constructor({ ageCanvasId, yearCanvasId }) {
+    this.ageCanvasId = ageCanvasId;
+    this.yearCanvasId = yearCanvasId;
+    this.ageChart = null;
+    this.yearChart = null;
+  }
+
+  reset() {
+    if (this.ageChart) { this.ageChart.destroy(); this.ageChart = null; }
+    if (this.yearChart) { this.yearChart.destroy(); this.yearChart = null; }
+    // Reset canvases height via replacing nodes to clear any lingering context
+    $('#ageBarChartCanvas').replaceWith('<canvas id="ageBarChartCanvas" height="600"></canvas>');
+    $('#yearBarChartCanvas').replaceWith('<canvas id="yearBarChartCanvas" height="600"></canvas>');
+  }
+
+  draw(barData, canvasId, chartTitle) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    const groupKey = canvasId === this.ageCanvasId ? 'age_group' : 'year_group';
+
+    const xLabels = [];
+    const subgroups = new Set();
+    const mainGroups = new Set();
+    const dataMap = {}; // { xLabel: { main_group: { subgroup: count } } }
+
+    barData.forEach(entry => {
+      const xLabel = entry[groupKey]
+        .replace(/^age/, '')
+        .replace(/^index_year_/, '')
+        .replace('to', '-');
+      xLabels.push(xLabel);
+      if (!dataMap[xLabel]) dataMap[xLabel] = {};
+
+      entry.bars.forEach(b => {
+        const main = b.main_group;
+        const sub = b.subgroup || '';
+        subgroups.add(sub);
+        mainGroups.add(main);
+        if (!dataMap[xLabel][main]) dataMap[xLabel][main] = {};
+        dataMap[xLabel][main][sub] = b.count / 1000;
+      });
+    });
+
+    const sortedSubgroups = [...subgroups];
+    const sortedMainGroups = [...mainGroups];
+    sortedMainGroups.forEach((main, i) => Utils.assignColor(main, { index: i }));
+
+    const datasets = [];
+    if (sortedSubgroups.length === 1 && sortedSubgroups[0] === '') {
+      // single layer, no subgroup
+      sortedMainGroups.forEach(main => {
+        const baseColor = Utils.assignColor(main);
+        datasets.push({
+          label: main,
+          backgroundColor: baseColor,
+          data: xLabels.map(x => dataMap[x]?.[main]?.[''] ?? 0)
+        });
+      });
+    } else {
+      // with subgroups => stacked
+      sortedMainGroups.forEach(main => {
+        const baseColor = Utils.assignColor(main);
+        sortedSubgroups.forEach((sub, i, allSubs) => {
+          const alpha = 1 - (i * 0.6 / Math.max(allSubs.length - 1, 1));
+          const color = Utils.assignColor(`${main}-${sub}`, { baseHex: baseColor, alpha });
+          datasets.push({
+            label: `${main} - ${sub}`,
+            stack: main,
+            backgroundColor: color,
+            data: xLabels.map(x => dataMap[x]?.[main]?.[sub] ?? 0)
+          });
+        });
+      });
+    }
+
+    const chart = new Chart(ctx, {
+      type: 'bar',
+      data: { labels: xLabels, datasets },
+      options: {
+        responsive: true,
+        plugins: {
+          title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 10 } },
+          legend: { position: 'top', onClick: null },
+          tooltip: {
+            callbacks: {
+              title: (ctx) => ctx[0].label,
+              label: (context) => `${context.dataset.label}: ${(context.raw * 1000).toLocaleString()}`
+            }
+          }
+        },
+        scales: {
+          x: { stacked: sortedSubgroups.length > 1 },
+          y: { stacked: sortedSubgroups.length > 1, beginAtZero: true, title: { display: true, text: 'thousands' } }
         }
       }
-    }
-  });
+    });
 
-  if (canvasId === "ageBarChartCanvas") ageBarChart = chart;
-  if (canvasId === "yearBarChartCanvas") yearBarChart = chart;
+    if (canvasId === this.ageCanvasId) this.ageChart = chart;
+    if (canvasId === this.yearCanvasId) this.yearChart = chart;
+  }
 }
 
-// ===== study cohort 按鈕相關 ===== //
-function renderRadioGroup(containerId, name, items) {
-  const container = $(`#${containerId}`);
-  container.empty();
+// ============================
+// Flow Chart (GoJS)
+// ============================
+class FlowChart {
+  constructor({ containerId }) {
+    this.containerId = containerId;
+    this.diagram = null;
+  }
 
-  items.forEach(({ value, label }) => {
-    const id = `${name}_${value}`;
-    const isPrimary = name === "main";
-    const btnColor = isPrimary ? "btn-blue" : "btn-pink";
+  static formatLabel(title, details) {
+    const lines = [];
+    details.forEach(item => {
+      if (typeof item === 'string') {
+        lines.push('  ' + item);
+      } else {
+        lines.push('  ' + item.label);
+        (item.children || []).forEach(child => lines.push('    - ' + child));
+      }
+    });
+    return {
+      title: Utils.formatNumbers(title),
+      details: Utils.formatNumbers(lines.join('\n'))
+    };
+  }
 
-    const group = $(`
-      <div class="radio-wrapper d-inline-block m-1">
-        <input type="radio" class="custom-radio" name="${name}" id="${id}" value="${value}" autocomplete="off">
-        <label class="${btnColor} font-body-bold" for="${id}">${label}</label>
-      </div>
-    `);
+  static formatTargetLabel(label) {
+    const match = label.match(/^(.+?)\s*\((n=.*)\)$/);
+    const title = match ? match[1] : label;
+    const count = match ? Utils.formatNumbers(match[2]) : '';
+    return { title, details: count ? `(${count})` : '' };
+  }
 
-    container.append(group);
-  });
+  draw(data) {
+    // 讓每次按 Search 都是全新繪圖，避免必須 Clear 才更新
+    const host = document.getElementById(this.containerId);
+    if (this.diagram) { this.diagram.div = null; this.diagram = null; }
+    if (host) host.innerHTML = '';
+
+    const $go = go.GraphObject.make;
+    this.diagram = $go(go.Diagram, this.containerId, {
+      initialContentAlignment: go.Spot.Center,
+      layout: $go(go.Layout),
+      'undoManager.isEnabled': false,
+      'scrollMode': 'document',
+      'panningTool.isEnabled': false,
+      'draggingTool.isEnabled': false,
+      'allowVerticalScroll': false
+    });
+
+    this.diagram.nodeTemplate = $go(
+      go.Node, 'Auto',
+      { locationSpot: go.Spot.Center, movable: false },
+      new go.Binding('location', 'loc', go.Point.parse).makeTwoWay(go.Point.stringify),
+      $go(go.Shape, 'RoundedRectangle', { strokeWidth: 1, stroke: '#000' }, new go.Binding('fill', 'color')),
+      $go(go.Panel, 'Vertical', { margin: 8 },
+        $go(go.TextBlock, { font: '700 15px Karla', textAlign: 'center', alignment: go.Spot.Center }, new go.Binding('text', 'title')),
+        $go(go.TextBlock, { font: '400 14px Karla', wrap: go.TextBlock.WrapFit, width: 1000, textAlign: 'left', alignment: go.Spot.Center }, new go.Binding('text', 'details'))
+      )
+    );
+
+    this.diagram.nodeTemplateMap.add('invisible',
+      $go(go.Node, 'Auto', { locationSpot: go.Spot.Center },
+        new go.Binding('location', 'loc', go.Point.parse).makeTwoWay(go.Point.stringify),
+        $go(go.Shape, 'Rectangle', { fill: null, stroke: null }),
+        $go(go.TextBlock, { visible: false })
+      )
+    );
+
+    this.diagram.linkTemplate = $go(
+      go.Link,
+      { routing: go.Link.Orthogonal, curve: go.Link.None, corner: 10, selectable: false },
+      $go(go.Shape, { stroke: '#aaa', strokeWidth: 2 }),
+      $go(go.Shape, { toArrow: 'Standard', fill: '#aaa', stroke: null })
+    );
+
+    const includeLabel = FlowChart.formatLabel(data.include.label, data.include.details);
+    const excludeLabel = FlowChart.formatLabel(data.exclude.label, data.exclude.details);
+    const targetLabel = FlowChart.formatTargetLabel(data.target.label);
+
+    const nodeDataArray = [
+      { key: 'include', ...includeLabel, color: '#eef', loc: '300 0' },
+      { key: 'target', ...targetLabel, color: '#efe', loc: '300 300' },
+      { key: 'exclude_anchor', category: 'invisible', loc: '300 150' },
+      { key: 'exclude', ...excludeLabel, color: '#fee', loc: '600 150' }
+    ];
+
+    const linkDataArray = [
+      { from: 'include', to: 'target', fromSpot: 'Bottom', toSpot: 'Top' },
+      { from: 'include', to: 'exclude_anchor', fromSpot: 'Bottom', toSpot: 'Top' },
+      { from: 'exclude_anchor', to: 'exclude', fromSpot: 'Right', toSpot: 'Left' }
+    ];
+
+    (data.target.details || []).forEach((l, i) => {
+      const id = 'exp' + i;
+      const label = FlowChart.formatTargetLabel(typeof l === 'string' ? l : l.label);
+      nodeDataArray.push({ key: id, ...label, color: '#fff', loc: `${150 + i * 300} 450` });
+      linkDataArray.push({ from: 'target', to: id, fromSpot: 'Bottom', toSpot: 'Top' });
+    });
+
+    this.diagram.model = new go.GraphLinksModel(nodeDataArray, linkDataArray);
+  }
 }
+
+// ============================
+// App Controller (wires events)
+// ============================
+class StudyCohortApp {
+  constructor(cfg) {
+    this.cfg = cfg;
+    this.titleMgr = new TitleManager(cfg.title);
+    this.pie = new PieChart(cfg.pie);
+    this.bars = new BarCharts(cfg.bars);
+    this.flow = new FlowChart(cfg.flow);
+  }
+
+  async init() {
+    await this.titleMgr.init();
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    // Apply button
+    $('#applyFilterBtn').on('click', () => this.onApply());
+
+    // Flow chart search
+    $('#search').on('click', (e) => {
+      e.preventDefault();
+      this.onSearch();
+    });
+
+    // Clear
+    $('#clear').on('click', () => location.reload());
+  }
+  onSearch() {
+    const studyPeriod = $('input[name="study_period"]:checked').val();
+
+    this.resetChartsSection();
+    $('#chartArea').hide();
+    // ✅ 還原 subgroup 選項為初始
+    this.titleMgr.renderRadioGroup(this.titleMgr.$secondary, 'secondary', this.titleMgr.primaryItems, false);
+
+    // 1) 先更新 Flow chart
+    fetch(`${BASE_URL}/studycohort/?api=flow&study_period=${studyPeriod}`)
+      .then(res => res.json())
+      .then(data => {
+        this.flow.draw(data);
+        $('#cohortTextAndButtons').css({ visibility: 'visible', height: 'auto' }).hide().fadeIn();
+      });
+  }
+
+  onApply() {
+    const selectedPrimary = $("input[name='main']:checked").map((_, el) => el.value).get();
+    const selectedSecondary = $("input[name='secondary']:checked").map((_, el) => el.value).get();
+    const studyPeriod = $('input[name="study_period"]:checked').val();
+
+    if (selectedPrimary.length === 0) return alert('Please select at least one main variable.');
+
+    const variable = selectedPrimary[0];
+    const subgroup = selectedSecondary[0] || '';
+    const capLabel = Utils.capitalize($(`input[name='main'][value='${variable}']`).next('label').text());
+    const capSubLabel = subgroup ? Utils.capitalize($(`input[name='secondary'][value='${subgroup}']`).next('label').text()) : '';
+
+    this.resetChartsSection();
+    $('#chartArea').show();
+
+    fetch(`${BASE_URL}/studycohort/?api=chart&variable=${variable}&study_period=${studyPeriod}&subgroup=${subgroup}`)
+      .then(res => res.json())
+      .then(data => {
+        const fullTitle = subgroup ? `Distribution of ${capLabel} & ${capSubLabel}` : `Distribution of ${capLabel}`;
+        this.pie.draw(data.pie, fullTitle);
+
+        this.scrollToPie();
+
+        [
+          { key: 'age_bar', id: this.cfg.bars.ageCanvasId, label: 'by Decade of Age' },
+          { key: 'year_bar', id: this.cfg.bars.yearCanvasId, label: 'by Calendar Year' }
+        ].forEach(({ key, id, label }) => {
+          const title = subgroup ? `Distribution of ${capLabel} & ${capSubLabel} ${label}` : `Distribution of ${capLabel} ${label}`;
+          this.bars.draw(data[key], id, title);
+        });
+      });
+  }
+
+  resetChartsSection() {
+    // reset color assignments so each run is consistent from left to right
+    Utils.resetAssignedColors();
+
+    // reset chart instances and containers
+    if (this.pie.chart) { this.pie.reset(); }
+    this.bars.reset();
+
+    // pie container cleanup
+    $('#pieChartGroupContainer').empty();
+  }
+
+  scrollToPie() {
+    const el = document.getElementById('pieChartCanvas');
+    if (!el) return;
+    const headerOffset = 80; // 依你的固定導覽列高度調整
+    const y = el.getBoundingClientRect().top + window.pageYOffset - headerOffset;
+    window.scrollTo({ top: y, behavior: 'smooth' });
+  }
+}
+
+// ============================
+// Bootstrap on DOM ready
+// ============================
+$(document).ready(function () {
+  const app = new StudyCohortApp({
+    title: {
+      titleSel: '#studyTitle',
+      authorsSel: '#studyAuthors',
+      updateSel: '#updateDate',
+      descSel: '#study_description',
+      primaryContainer: '#primaryButtons',
+      secondaryContainer: '#secondaryButtons'
+    },
+    pie: { canvasId: 'pieChartCanvas' },
+    bars: { ageCanvasId: 'ageBarChartCanvas', yearCanvasId: 'yearBarChartCanvas' },
+    flow: { containerId: 'flowChart' }
+  });
+
+  app.init();
+});

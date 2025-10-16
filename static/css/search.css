@@ -83,6 +83,19 @@ input[type="radio"].custom-radio:checked::before {
   transform: translate(-50%, -50%);
 }
 
+/* === charScatter 區域 === */
+#charScatterWrapper {
+  position: relative;
+  width: 100%;
+  min-height: 400px;     /* 給一個最小高度 */
+  height: 65vh;          /* 根據螢幕高度自動調整，vh = viewport height */
+  max-height: 800px;     /* 避免太高 */
+}
+#charScatter {
+  width: 100% !important;
+  height: 100% !important;
+}
+
 /* === Chart 區域 === */
 #chartArea {
   display: none;
