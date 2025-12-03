@@ -17,7 +17,7 @@ def search(request):
 
 def read_table(table_name):
     with connection.cursor() as cursor:
-        cursor.execute(f'SELECT * FROM "data_0806"."{table_name}"')
+        cursor.execute(f'SELECT * FROM "data_1126"."{table_name}"')
         columns = [col[0] for col in cursor.description]
         rows = cursor.fetchall()
     return pd.DataFrame(rows, columns=columns)
