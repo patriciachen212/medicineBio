@@ -1,62 +1,55 @@
 @import url('https://fonts.googleapis.com/css2?family=Karla:wght@500;600&family=Rubik:wght@500;600&display=swap');
 
-/* === 變數區 === */
+/* =====================================================
+   1) Variables (Theme)
+   ===================================================== */
 :root {
-  /* 字型設定 */
+  /* Fonts */
   --font-title: 'Rubik', sans-serif;
   --font-subtitle: 'Rubik', sans-serif;
   --font-body: 'Karla', sans-serif;
 
   --weight-title: 600;
   --weight-subtitle: 500;
-  --weight-body-bold: 600;
   --weight-body: 500;
+  --weight-body-bold: 600;
 
-  /* 主題顏色 */
+  /* Colors */
   --color-primary: #457b9d;
   --color-white: #ffffff;
   --color-tab-bg: #ffffff;
   --color-tab-active: #457b9d;
 
-  /* 自訂按鈕色 */
   --color-pink: #f8a8b9;
   --color-blue: #7ac7f4;
   --color-orange: #f8a269;
   --color-green: #82d6ab;
+
+  /* Breakpoint */
+  --bp-md: 768px;
 }
 
-/* === 字型類別 === */
-.font-title {
-  font-family: var(--font-title);
-  font-weight: var(--weight-title);
-}
+/* =====================================================
+   2) Typography helpers
+   ===================================================== */
+.font-title { font-family: var(--font-title); font-weight: var(--weight-title); }
+.font-subtitle { font-family: var(--font-subtitle); font-weight: var(--weight-subtitle); }
+.font-body { font-family: var(--font-body); font-weight: var(--weight-body); }
+.font-body-bold { font-family: var(--font-body); font-weight: var(--weight-body-bold); }
 
-.font-subtitle {
-  font-family: var(--font-subtitle);
-  font-weight: var(--weight-subtitle);
-}
-
-.font-body {
-  font-family: var(--font-body);
-  font-weight: var(--weight-body);
-}
-
-.font-body-bold {
-  font-family: var(--font-body);
-  font-weight: var(--weight-body-bold);
-}
-
-/* === Tab 樣式 === */
-.nav-link {
-  color: var(--color-white) !important;
-}
-
+/* =====================================================
+   3) Tabs
+   ===================================================== */
+.nav-link { color: var(--color-white) !important; }
 .nav-link.active {
   color: var(--color-tab-active) !important;
   background-color: var(--color-tab-bg) !important;
 }
 
-/* === Radio Button 樣式 === */
+/* =====================================================
+   4) Inputs / Buttons
+   ===================================================== */
+/* Radio (custom) */
 input[type="radio"].custom-radio {
   appearance: none;
   -webkit-appearance: none;
@@ -70,7 +63,6 @@ input[type="radio"].custom-radio {
   display: inline-block;
   position: relative;
 }
-
 input[type="radio"].custom-radio:checked::before {
   content: "";
   position: absolute;
@@ -83,52 +75,8 @@ input[type="radio"].custom-radio:checked::before {
   transform: translate(-50%, -50%);
 }
 
-/* === charScatter 區域 === */
-#charScatterWrapper {
-  position: relative;
-  width: 100%;
-  min-height: 400px;     /* 給一個最小高度 */
-  height: 65vh;          /* 根據螢幕高度自動調整，vh = viewport height */
-  max-height: 800px;     /* 避免太高 */
-}
-#charScatter {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-/* === Chart 區域 === */
-#chartArea {
-  display: none;
-  flex-direction: column;
-  align-items: center;
-}
-
-.chart-wrapper {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin-bottom: 30px;
-  width: 100%;
-}
-
-#pieChartCanvas {
-  width: 80%;
-  max-width: 400px;
-  max-height: 400px;
-}
-
-#ageBarChartCanvas,
-#yearBarChartCanvas {
-  width: 80%;
-  max-width: 800px;
-  max-height: 400px;
-}
-
-/* === Study Cohort 選擇按鈕 === */
-.button-group input[type="radio"] {
-  display: none;
-}
-
+/* Study cohort button group */
+.button-group input[type="radio"] { display: none; }
 .button-group label {
   display: inline-block;
   padding: 8px 16px;
@@ -141,16 +89,14 @@ input[type="radio"].custom-radio:checked::before {
   border: none;
   transition: 0.2s ease;
 }
-
-.btn-blue  { background-color: var(--color-blue); }  /* 主變項 */
-.btn-pink  { background-color: var(--color-pink); }  /* 次變項 */
-
+.btn-blue { background-color: var(--color-blue); }
+.btn-pink { background-color: var(--color-pink); }
 .button-group input[type="radio"]:checked + label {
   outline: 3px solid var(--color-white);
   box-shadow: 0 0 0 3px #444 inset;
 }
 
-/* === Apply 按鈕 === */
+/* Apply button */
 .btn-apply {
   background-color: var(--color-primary);
   color: var(--color-white);
@@ -161,32 +107,320 @@ input[type="radio"].custom-radio:checked::before {
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
   transition: 0.2s ease;
 }
+.btn-apply:hover { filter: brightness(1.1); }
 
-.btn-apply:hover {
-  filter: brightness(1.1);
-}
-
-/* 名稱待編輯 */
-.chart-wrapper {
-  width: 100%;
-  max-width: 1000px;   /* 看你想限制多寬 */
-  margin: 2rem auto;  
-  position: relative;
-}
-
-/* === Chart 區域 === */
+/* =====================================================
+   5) Charts (shared)
+   ===================================================== */
+/* chart area wrapper */
 #chartArea {
   display: none;
   flex-direction: column;
   align-items: center;
 }
 
+/* cohort charts wrapper */
+.chart-wrapper {
+  width: 100%;
+  max-width: 1000px;
+  margin: 2rem auto;
+  position: relative;
 
-/* === Characteristics === */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 30px;
+}
 
-/* 表格區 */
+/* cohort canvases */
+#pieChartCanvas {
+  width: 80%;
+  max-width: 400px;
+  max-height: 400px;
+}
+#ageBarChartCanvas,
+#yearBarChartCanvas {
+  width: 80%;
+  max-width: 800px;
+  max-height: 400px;
+}
+
+/* =====================================================
+   6) Characteristics charts (RWD)
+   ===================================================== */
+/* ✅ 統一：scatter/meanbox 都用 chart-block 容器高度
+   clamp(min, preferred, max) 讓手機/桌機自動縮放
+*/
+#charScatterWrapper,
+#charCompareArea .chart-block {
+  position: relative;
+  width: 100%;
+  height: clamp(360px, 65vh, 520px); /* 手機~桌機自動 */
+}
+
+/* 你若堅持 meanbox 桌機固定 420，可保留這行 */
+#charCompareArea .chart-block {
+  height: clamp(360px, 55vh, 420px);
+}
+
+/* canvas 撐滿容器（Chart.js maintainAspectRatio:false 必備） */
+#charScatter,
+#charMeanBox {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* =====================================================
+   7) DataTable / misc
+   ===================================================== */
 #charTable input.char-var-check {
-  transform: scale(1.5);   /* 放大 1.5 倍，可以調整數字 */
-  cursor: pointer;         /* 滑鼠移過去顯示手型 */
-  margin: 4px;             /* 四周留點間距 */
+  transform: scale(1.5);
+  cursor: pointer;
+  margin: 4px;
+}
+
+/* 🔥 共用 theme（event + risk） */
+#event,
+#risk {
+    --c1: #4f82a8;
+    --c2: #3f6f92;
+    --bg: #f5f8fb;
+    --card: #fff;
+    --bd: #d7e0e8;
+    --bd2: #c3d0db;
+    --text: #243746;
+    --head: #eef4f8;
+    --sub: #f8fbfd;
+    --outcome: #dfe1f3;
+    --section: #f4f8fb;
+}
+
+#event .event-control-panel,
+#risk .event-control-panel {
+    background: var(--bg);
+    border: 1px solid var(--bd);
+    border-radius: 16px;
+    padding: 20px;
+}
+
+#event .event-panel-card,
+#risk .event-panel-card {
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: 16px;
+}
+
+#event .event-panel-header,
+#risk .event-panel-header {
+    background: var(--head);
+    border-bottom: 1px solid var(--bd);
+    padding: 12px 18px;
+    font-weight: 700;
+    color: var(--text);
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+}
+
+#event .event-panel-body,
+#risk .event-panel-body {
+    padding: 18px;
+}
+
+#event .event-add-btn,
+#risk .event-add-btn {
+    border: 1px solid var(--c1);
+    background: #fff;
+    color: var(--c1);
+    border-radius: 10px;
+    padding: 4px 12px;
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+#event .event-add-btn:hover,
+#risk .event-add-btn:hover {
+    background: var(--c1);
+    color: #fff;
+}
+
+/* outcome */
+#event .choices__inner,
+#risk .choices__inner {
+    min-height: 46px;
+    border: 1px solid var(--bd2);
+    border-radius: 12px;
+    background: #fff;
+    padding: 8px 10px;
+}
+
+#event .choices__list--multiple .choices__item,
+#risk .choices__list--multiple .choices__item {
+    background: var(--c1);
+    border: 1px solid var(--c1);
+}
+
+#event .choices__list--dropdown,
+#event .choices__list[aria-expanded],
+#risk .choices__list--dropdown,
+#risk .choices__list[aria-expanded] {
+    border: 1px solid var(--bd2);
+    border-radius: 12px;
+    z-index: 9999;
+}
+
+#event .choices__list--dropdown .choices__item,
+#event .choices__list[aria-expanded] .choices__item,
+#risk .choices__list--dropdown .choices__item,
+#risk .choices__list[aria-expanded] .choices__item {
+    white-space: normal;
+    word-break: break-word;
+    padding: 10px 12px;
+}
+
+/* analysis */
+#event .analysis-row,
+#risk .analysis-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    border: 1px solid var(--bd);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    background: var(--sub);
+}
+
+#event .analysis-title,
+#risk .analysis-title {
+    font-weight: 700;
+    color: var(--text);
+}
+
+#event .analysis-right,
+#risk .analysis-right {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    gap: 10px 12px;
+    align-items: end;
+}
+
+#event .analysis-control-block,
+#risk .analysis-control-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+#event .analysis-remove-btn,
+#risk .analysis-remove-btn {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 10px;
+    background: #fff1f1;
+    color: #b64040;
+    cursor: pointer;
+}
+
+/* table */
+#eventRatesTable {
+    width: 100%;
+    background: #fff;
+    border: 1px solid var(--bd);
+    border-radius: 16px;
+}
+
+#eventRatesTable thead th {
+    position: sticky;
+    top: 0;
+    background: var(--head);
+    color: var(--text);
+    font-weight: 700;
+    text-align: center;
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--bd);
+}
+
+#eventRatesTable td {
+    padding: 10px 12px;
+    border-top: 1px solid #e9eef3;
+    color: var(--text);
+    vertical-align: middle;
+}
+
+#eventRatesTable .event-outcome-header td {
+    background: var(--outcome);
+    font-weight: 700;
+    text-align: left;
+}
+
+#eventRatesTable .event-section-row td {
+    background: var(--section);
+    font-weight: 700;
+    text-align: left;
+    color: var(--c2);
+}
+
+#eventRatesTable .event-section-row td {
+    background: var(--section);
+    font-weight: 700;
+    text-align: left;
+    color: var(--c2);
+    white-space: nowrap;
+}
+
+#eventRatesTable .event-section-title {
+    display: inline-block;
+    color: var(--c2);
+    font-weight: 700;
+    margin-right: 10px;
+}
+
+#eventRatesTable .event-section-meta {
+    display: inline-block;
+    font-size: .84rem;
+    font-weight: 600;
+    color: #5f7486;
+    background: #edf3f7;
+    border: 1px solid #d9e4ec;
+    border-radius: 999px;
+    padding: 4px 12px;
+    line-height: 1.4;
+}
+
+#event .event-toggle-btn {
+    border: none;
+    background: transparent;
+    color: var(--c2);
+    cursor: pointer;
+}
+
+#riskChartArea {
+    width: 100%;
+    max-width: 1400px;
+    min-height: 560px;
+    margin: 2rem auto;
+    position: relative;
+}
+
+#riskEstimateChart {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* responsive */
+@media (max-width: 991.98px) {
+    #event .analysis-row,
+    #event .analysis-right {
+        grid-template-columns: 1fr;
+    }
+}
+
+.flowchart-wrap {
+  width: 100%;
+  height: clamp(320px, 55vh, 550px);
 }

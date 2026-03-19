@@ -17,7 +17,7 @@ def search(request):
 
 def read_table(table_name):
     with connection.cursor() as cursor:
-        cursor.execute(f'SELECT * FROM "data_1126"."{table_name}"')
+        cursor.execute(f'SELECT * FROM "data_20260130"."{table_name}"')
         columns = [col[0] for col in cursor.description]
         rows = cursor.fetchall()
     return pd.DataFrame(rows, columns=columns)
@@ -50,6 +50,30 @@ def get_title(request):
     for _, row in subgroup_rows.iterrows():
         result[row['VarName']] = row['VarLabel']
     return JsonResponse(result)
+
+@csrf_exempt
+def get_coding_table(request):
+    df = read_table("coding_table").copy()
+
+    df["Variable"] = df["Variable"].astype(str).str.strip()
+    df["Code"] = df["Code"].astype(str).str.strip()
+    df["Label"] = df["Label"].astype(str).str.strip()
+
+    result = {}
+
+    for var_name, sub_df in df.groupby("Variable", sort=False):
+        result[var_name] = [
+            {
+                "value": row["Code"],
+                "label": row["Label"]
+            }
+            for _, row in sub_df.iterrows()
+        ]
+
+    return JsonResponse(
+        {"coding_table": result},
+        json_dumps_params={"ensure_ascii": False}
+    )
 
 
 @method_decorator(csrf_exempt, name='dispatch')
@@ -167,7 +191,7 @@ class StudyCohort(View):
 
             var_map['exposure'] = 'Exposure'
             var_map['ascvd_history'] = 'hx_ASCVD'
-            return var_map
+            return var_map 
 
         def get_label(variable):
             df_coding = read_table('coding_table')
@@ -657,3 +681,331 @@ class Characteristics(View):
             "filters": f,
             "rows": rows
         })
+
+class RateAndRatio(View):
+
+    TABLE_NAME = "table3_rate&ratios"
+
+    def val(self, v, t=float, digits=None, raw=False):
+        if pd.isna(v) or v == "":
+            return None if raw else "NA"
+
+        v = t(v)
+
+        if raw:
+            return v
+
+        if digits is not None and isinstance(v, float):
+            return f"{v:.{digits}f}"
+
+        return v
+
+    # 共用：讀資料 + study_period filter
+    def get_df(self, study_period):
+
+        df = read_table(self.TABLE_NAME)
+
+        if "study_period" in df.columns:
+            df = df[df["study_period"].astype(str) == str(study_period)]
+
+        return df
+
+    # 共用：outcome dropdown
+    def outcome_options(self, data):
+
+        df = self.get_df(data.get("study_period"))
+
+        df = (
+            df[["VarName", "VarLabel"]]
+            .dropna()
+            .drop_duplicates("VarName")
+            .sort_values("VarLabel")
+        )
+
+        outcomes = [
+            {"value": r.VarName.strip(), "label": r.VarLabel.strip()}
+            for r in df.itertuples()
+        ]
+
+        return JsonResponse(
+            {"outcomes": outcomes},
+            json_dumps_params={"ensure_ascii": False}
+        )
+
+    # 共用：analysis filter
+    def filter_analysis(self, df, a):
+
+        df = df[df["age_group"].astype(str) == str(a.get("age_group", "0"))]
+        df = df[df["Sex"].astype(str) == str(a.get("Sex", "0"))]
+        df = df[df["hx_ASCVD"].astype(str) == str(a.get("hx_ASCVD", "0"))]
+
+        return df
+    
+    def estimator_options(self, data):
+        """
+        從資料表欄位自動偵測 estimator（XX / XX_low / XX_up）
+        """
+
+        df = self.get_df(data.get("study_period"))
+        cols = set(df.columns)
+
+        estimators = []
+
+        for col in cols:
+            if col.endswith("_low"):
+                base = col[:-4]
+
+                if base in cols and f"{base}_up" in cols:
+
+                    # ⭐ 關鍵：排除 exposure / none_exposure
+                    if base.startswith("exposure_") or base.startswith("none_exposure_"):
+                        continue
+
+                    estimators.append(base)
+
+        estimators = sorted(set(estimators))
+
+        return JsonResponse({
+            "estimators": [
+                {"value": e} for e in estimators
+            ]
+        })
+
+@method_decorator(csrf_exempt, name='dispatch')
+class EventRates(RateAndRatio):
+
+    def post(self, request):
+
+        try:
+            data = json.loads(request.body)
+        except:
+            data = {}
+
+        action = data.get("action")
+
+        if action == "outcome_options":
+            return self.outcome_options(data)
+
+        if action == "table":
+            return self.table(data)
+
+        return JsonResponse({"error": "invalid action"}, status=400)
+
+    def table(self, data):
+
+        outcome = data.get("outcome")
+        analyses = data.get("analyses", [])
+        study_period = data.get("study_period")
+
+        if not outcome:
+            return JsonResponse({"error": "missing outcome"}, status=400)
+
+        if not analyses:
+            analyses = [{
+                "label": "Main analysis (default)",
+                "age_group": "0",
+                "Sex": "0",
+                "hx_ASCVD": "0"
+            }]
+
+        df = self.get_df(study_period)
+
+        outcome_df = df[df["VarName"].astype(str).str.strip() == str(outcome).strip()]
+
+        if outcome_df.empty:
+            return JsonResponse({"sections": []})
+
+        outcome_label = outcome_df.iloc[0]["VarLabel"]
+
+        sections = []
+
+        for a in analyses:
+
+            sub = self.filter_analysis(outcome_df.copy(), a)
+
+            if sub.empty:
+                continue
+
+            r = sub.iloc[0]
+
+            exp_n = self.val(r["exposure_patient_number"], int, raw=True)
+            non_n = self.val(r["none_exposure_patient_number"], int, raw=True)
+
+            exp_event = self.val(r["exposure_event_n"], int, raw=True)
+            non_event = self.val(r["none_exposure_event_n"], int, raw=True)
+
+            exp_fu = self.val(r["exposure_fu_years"], float, 2)
+            non_fu = self.val(r["none_exposure_fu_years"], float, 2)
+
+            exp_ir = self.val(r["exposure_IR"], float, 2)
+            exp_ir_low = self.val(r["exposure_IR_low"], float, 2)
+            exp_ir_up = self.val(r["exposure_IR_up"], float, 2)
+
+            non_ir = self.val(r["none_exposure_IR"], float, 2)
+            non_ir_low = self.val(r["none_exposure_IR_low"], float, 2)
+            non_ir_up = self.val(r["none_exposure_IR_up"], float, 2)
+
+            total_n = (exp_n or 0) + (non_n or 0)
+
+            exp_pct = round(exp_event / exp_n * 100, 2) if exp_n and exp_event else None
+            non_pct = round(non_event / non_n * 100, 2) if non_n and non_event else None
+
+            exp_event_text = (
+                "NA" if exp_event is None else
+                f"{exp_event:,} ({exp_pct:.2f}%)" if exp_pct else
+                f"{exp_event:,} (NA)"
+            )
+
+            non_event_text = (
+                "NA" if non_event is None else
+                f"{non_event:,} ({non_pct:.2f}%)" if non_pct else
+                f"{non_event:,} (NA)"
+            )
+
+            exp_ir_text = (
+                "NA" if exp_ir == "NA" or exp_ir_low == "NA" or exp_ir_up == "NA"
+                else f"{exp_ir} ({exp_ir_low}-{exp_ir_up})"
+            )
+
+            non_ir_text = (
+                "NA" if non_ir == "NA" or non_ir_low == "NA" or non_ir_up == "NA"
+                else f"{non_ir} ({non_ir_low}-{non_ir_up})"
+            )
+
+            rows = [
+                {
+                    "population": f"{a['label']} (N={total_n:,})",
+                    "group": f"Very-high risk (N={(exp_n or 0):,})",
+                    "event": exp_event_text,
+                    "fu": exp_fu,
+                    "ir": exp_ir_text
+                },
+                {
+                    "population": "",
+                    "group": f"High risk (N={(non_n or 0):,})",
+                    "event": non_event_text,
+                    "fu": non_fu,
+                    "ir": non_ir_text
+                }
+            ]
+
+            sections.append({
+                "section": a["label"],
+                "age_group": str(a.get("age_group", "0")),
+                "Sex": str(a.get("Sex", "0")),
+                "hx_ASCVD": str(a.get("hx_ASCVD", "0")),
+                "rows": rows
+            })
+
+        return JsonResponse(
+            {
+                "outcome": outcome_label,
+                "outcome_value": outcome,
+                "sections": sections
+            },
+            json_dumps_params={"ensure_ascii": False}
+        )
+    
+@method_decorator(csrf_exempt, name='dispatch')
+class RiskEstimate(RateAndRatio):
+
+    def post(self, request):
+
+        try:
+            data = json.loads(request.body)
+        except:
+            data = {}
+
+        action = data.get("action")
+
+        if action == "outcome_options":
+            return self.outcome_options(data)
+        
+        if action == "estimator_options":
+            return self.estimator_options(data)
+        
+        if action == "chart":
+            return self.chart(data)
+
+        return JsonResponse({"error": "invalid action"}, status=400)
+
+    def chart(self, data):
+
+        outcome = data.get("outcome")
+        estimator = data.get("estimator", "HR")
+        analyses = data.get("analyses", [])
+        study_period = data.get("study_period")
+
+        if not outcome:
+            return JsonResponse({"error": "missing outcome"}, status=400)
+
+        if not analyses:
+            analyses = [{
+                "label": "Main analysis (default)",
+                "age_group": "0",
+                "Sex": "0",
+                "hx_ASCVD": "0"
+            }]
+
+        df = self.get_df(study_period)
+
+        outcome_df = df[df["VarName"].astype(str).str.strip() == str(outcome).strip()]
+
+        if outcome_df.empty:
+            return JsonResponse({"points": []})
+
+        outcome_label = outcome_df.iloc[0]["VarLabel"]
+
+        # ✅ 直接用 estimator（最乾淨）
+        col = str(estimator).strip()
+        low = f"{col}_low"
+        up = f"{col}_up"
+
+        points = []
+
+        for a in analyses:
+
+            sub = self.filter_analysis(outcome_df.copy(), a)
+
+            if sub.empty:
+                continue
+
+            r = sub.iloc[0]
+
+            point = self.val(r.get(col), float, raw=True)
+            low_v = self.val(r.get(low), float, raw=True)
+            up_v = self.val(r.get(up), float, raw=True)
+
+            exp_n = self.val(r.get("exposure_patient_number"), int, raw=True)
+            non_n = self.val(r.get("none_exposure_patient_number"), int, raw=True)
+
+            total_n = (exp_n or 0) + (non_n or 0)
+
+            text = (
+                f"{point:.2f} ({low_v:.2f}-{up_v:.2f})"
+                if point is not None and low_v is not None and up_v is not None
+                else "NA"
+            )
+
+            points.append({
+                "analysis": a.get("label"),
+                "age_group": a.get("age_group"),
+                "Sex": a.get("Sex"),
+                "hx_ASCVD": a.get("hx_ASCVD"),
+                "n": total_n,
+                "point": point,
+                "low": low_v,
+                "up": up_v,
+                "text": text
+            })
+        print(json.dumps(points, indent=2, ensure_ascii=False))
+        return JsonResponse(
+            {
+                "outcome": outcome_label,
+                "outcome_value": outcome,
+                "estimator": col,   # ⭐ 給前端用
+                "ref_line": 1,
+                "points": points
+            },
+            json_dumps_params={"ensure_ascii": False}
+        )

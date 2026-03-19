@@ -43,15 +43,15 @@
                             <li class="nav-item">
                                 <button class="nav-link active" id="cohort-tab" data-bs-toggle="tab" data-bs-target="#cohort" type="button" role="tab">Study Cohort</button>
                             </li>
-                            <li class="nav-item">
+                            <!-- <li class="nav-item">
                                 <button class="nav-link" id="epi-tab" data-bs-toggle="tab" data-bs-target="#epi" type="button" role="tab">Epidemiology</button>
-                            </li>
+                            </li> -->
                             <li class="nav-item">
                                 <button class="nav-link" id="char-tab" data-bs-toggle="tab" data-bs-target="#char" type="button" role="tab">Characteristics</button>
                             </li>
-                            <li class="nav-item">
+                            <!-- <li class="nav-item">
                                 <button class="nav-link" id="drug-tab" data-bs-toggle="tab" data-bs-target="#drug" type="button" role="tab">Drug Utilization</button>
-                            </li>
+                            </li> -->
                             <li class="nav-item">
                                 <button class="nav-link" id="event-tab" data-bs-toggle="tab" data-bs-target="#event" type="button" role="tab">Event Rates</button>
                             </li>
@@ -107,7 +107,7 @@
                         <div id="charSubgroupFilter" class="mb-3"></div>
                         <div id="charCharts" style="display:none;">
                             <!-- 散點圖 -->
-                            <div class="chart-block mb-3">
+                            <div id="charScatterWrapper" class="chart-block mb-3">
                                 <canvas id="charScatter"></canvas>
                             </div>
                             <!-- 平均和盒狀圖 -->
@@ -128,6 +128,117 @@
                             </div>
                         </div>
                     </div>
+                    <div class="tab-pane fade" id="event" role="tabpanel">
+                        <h5 class="text-primary font-title event-page-title">📈 Event Rates</h5>
+
+                        <div id="event-filter-section" style="display:none;">
+                            <div class="event-control-panel mt-3">
+                                <div class="row g-4 align-items-start">
+                                    <div class="col-lg-4">
+                                        <div class="event-panel-card h-100">
+                                            <div class="event-panel-header">Outcome</div>
+                                            <div class="event-panel-body">
+                                                <label class="form-label event-field-label">Select outcome(s)</label>
+                                                <select id="outcome-select" multiple></select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-lg-8">
+                                        <div class="event-panel-card h-100">
+                                            <div class="event-panel-header">
+                                                <span>Analysis</span>
+                                                <button type="button" id="add-subgroup-btn" class="event-add-btn">
+                                                    + Add subgroup
+                                                </button>
+                                            </div>
+                                            <div class="event-panel-body">
+                                                <div id="analysis-list"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="event-table-section" class="mt-4" style="display:none;">
+                                <table id="eventRatesTable" class="table align-middle text-center">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 22%;">Population</th>
+                                            <th style="width: 20%;">Group</th>
+                                            <th style="width: 18%;">Event (%)</th>
+                                            <th style="width: 15%;">Follow-up (years)</th>
+                                            <th style="width: 25%;">Incidence rate per 100,000 pys (95% CIs)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="eventRatesTableBody">
+                                        <tr>
+                                            <td colspan="5" class="text-muted text-center">No data loaded.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="risk" role="tabpanel">
+                        <h5 class="text-primary font-title">⚖️ Risk Estimate</h5>
+
+                        <div id="risk-filter-section" style="display:none;">
+                            <div class="event-control-panel mt-3">
+
+                                <!-- 🔹 第一列：Outcome + Estimator -->
+                                <div class="row g-4 align-items-start">
+                                    <!-- Outcome -->
+                                    <div class="col-lg-6">
+                                        <div class="event-panel-card h-100">
+                                            <div class="event-panel-header">Outcome</div>
+                                            <div class="event-panel-body">
+                                                <label class="form-label event-field-label">Select outcome(s)</label>
+                                                <select id="risk-outcome-select" multiple></select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Estimator -->
+                                    <div class="col-lg-6">
+                                        <div class="event-panel-card h-100">
+                                            <div class="event-panel-header">Estimator</div>
+                                            <div class="event-panel-body">
+                                                <label class="form-label event-field-label">Select estimator</label>
+                                                <select id="risk-estimator-select"></select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 🔹 第二列：Analysis（整行） -->
+                                <div class="row g-4 mt-2">
+                                    <div class="col-12">
+                                        <div class="event-panel-card">
+                                            <div class="event-panel-header d-flex justify-content-between align-items-center">
+                                                <span>Analysis</span>
+                                                <button type="button" id="risk-add-subgroup-btn" class="event-add-btn">
+                                                    + Add subgroup
+                                                </button>
+                                            </div>
+                                            <div class="event-panel-body">
+                                                <div id="risk-analysis-list"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
+
+                            <!-- chart -->
+                            <div id="risk-chart-section" class="mt-4" style="display:none;">
+                                <div id="riskChartArea" class="chart-wrapper">
+                                    <canvas id="riskEstimateChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
             </div>
         </div>
@@ -138,4 +249,5 @@
 <link rel="stylesheet" href="{% static 'css/search.css' %}">
 <script src="{% static 'js/studyCohort.js' %}"></script>
 <script src="{% static 'js/characteristics.js' %}"></script>
+<script src="{% static 'js/eventRisk.js' %}"></script>
 {% endblock %}

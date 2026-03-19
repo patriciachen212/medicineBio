@@ -16,18 +16,18 @@ conn = psycopg2.connect(**db_config)
 print("✅ Connect database successful!")
 
 cursor = conn.cursor()
-cursor.execute('SET search_path TO data_1126')
+cursor.execute('SET search_path TO data_20260130')
 conn.commit()
 
 # 建立 SQLAlchemy engine（pandas 用來寫入 DB）
 engine = create_engine(
     f"postgresql+psycopg2://{db_config['user']}:{db_config['password']}@{db_config['host']}:{db_config['port']}/{db_config['dbname']}",
-    connect_args={"options": "-c search_path=data_1126"}
+    connect_args={"options": "-c search_path=data_20260130"}
 )
 
 # 多工作表讀取 + 寫入
-# excel_path = "data/Visualization_dummy_data_20251126.xlsx"
-excel_path = "data/Coding_table.xlsx"
+excel_path = "data/Visualization_dummy_data_20260130.xlsx"
+# excel_path = "data/Coding_table.xlsx"
 sheets = pd.ExcelFile(excel_path).sheet_names
 
 for sheet in sheets:
