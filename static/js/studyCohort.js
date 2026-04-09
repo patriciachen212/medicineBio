@@ -124,86 +124,78 @@ class PieChart {
   draw(pieData, chartTitle) {
     const canvas = document.getElementById(this.canvasId);
     const ctx = canvas.getContext('2d');
-
-    // detect grouped-flat format
-    const isGroupedFlat = pieData.length > 0 && pieData[0].main_group && pieData[0].subgroup;
-
     this.reset();
 
-    if (isGroupedFlat) {
+    if (!pieData || pieData.length === 0) return;
+
+    // 1. 基礎資料判斷
+    const isGrouped = pieData.length > 0 && pieData[0].main_group && pieData[0].subgroup;
+    const totalCount = pieData.reduce((a, b) => a + (b.count || b.value || 0), 0);
+
+    // 2. 計算動態邊距 (不論單雙層，只要標籤在外，就必須預留空間避免被切掉)
+    const maxLabelLength = pieData.reduce((max, d) => {
+      const val = d.count || d.value || 0;
+      const pct = ((val / totalCount) * 100).toFixed(1);
+      const text = `${val.toLocaleString()} (${pct}%)`;
+      return Math.max(max, text.length);
+    }, 0);
+    const autoPadding = maxLabelLength * 5; // 稍微增加係數，確保空間充足
+
+    // 3. 準備 Labels, Data, Colors
+    let labels, data, backgroundColors;
+
+    if (isGrouped) {
       const mainGroups = [...new Set(pieData.map(d => d.main_group))];
       const groupOrderMap = Object.fromEntries(mainGroups.map((g, i) => [g, i]));
-      mainGroups.forEach((g, i) => Utils.assignColor(g, { index: i }));
-
-      pieData.sort((a, b) => {
-        const ga = groupOrderMap[a.main_group];
-        const gb = groupOrderMap[b.main_group];
-        if (ga !== gb) return ga - gb;
-        return a.subgroup.localeCompare(b.subgroup);
-      });
-
+      
+      pieData.sort((a, b) => groupOrderMap[a.main_group] - groupOrderMap[b.main_group] || a.subgroup.localeCompare(b.subgroup));
+      
       const subgroupCountMap = {};
       pieData.forEach(d => subgroupCountMap[d.main_group] = (subgroupCountMap[d.main_group] || 0) + 1);
 
-      const labels = pieData.map(d => `${d.main_group} - ${d.subgroup}`);
-      const data = pieData.map(d => d.count);
-      const backgroundColors = pieData.map(d => {
-        const total = subgroupCountMap[d.main_group];
+      labels = pieData.map(d => `${d.main_group} - ${d.subgroup}`);
+      data = pieData.map(d => d.count);
+      backgroundColors = pieData.map(d => {
         const index = pieData.filter(x => x.main_group === d.main_group).findIndex(x => x.subgroup === d.subgroup);
-        const step = 0.6 / Math.max(total - 1, 1);
-        const alpha = 1 - index * step;
-        const baseColor = Utils.assignColor(d.main_group);
-        return Utils.assignColor(`${d.main_group} - ${d.subgroup}`, { baseHex: baseColor, alpha });
-      });
-
-      this.chart = new Chart(ctx, {
-        type: 'pie',
-        data: { labels, datasets: [{ data, backgroundColor: backgroundColors }] },
-        options: {
-          responsive: true,
-          plugins: {
-            title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 5 } },
-            legend: { position: 'top', onClick: null },
-            datalabels: {
-              color: '#fff',
-              formatter: (value, context) => {
-                const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-                const percentage = ((value / total) * 100).toFixed(1);
-                return `${value.toLocaleString()}\n(${percentage}%)`;
-              },
-              font: { weight: 'bold', size: 14 }
-            }
-          }
-        },
-        plugins: [ChartDataLabels]
+        const step = 0.6 / Math.max(subgroupCountMap[d.main_group] - 1, 1);
+        const baseColor = Utils.assignColor(d.main_group, { index: groupOrderMap[d.main_group] });
+        return Utils.assignColor(`${d.main_group}-${d.subgroup}`, { baseHex: baseColor, alpha: 1 - index * step });
       });
     } else {
-      const labels = pieData.map(d => d.label);
-      const data = pieData.map(d => d.count);
-      const backgroundColors = labels.map((l, i) => Utils.assignColor(l, { index: i }));
+      labels = pieData.map(d => d.label);
+      data = pieData.map(d => d.count || d.value);
+      backgroundColors = labels.map((l, i) => Utils.assignColor(l, { index: i }));
+    }
 
-      this.chart = new Chart(ctx, {
-        type: 'pie',
-        data: { labels, datasets: [{ data, backgroundColor: backgroundColors }] },
-        options: {
-          responsive: true,
-          plugins: {
-            title: { display: true, text: chartTitle, font: { size: 18 }, padding: { bottom: 5 } },
-            legend: { position: 'top', onClick: null },
-            datalabels: {
-              color: '#fff',
-              formatter: (value, context) => {
-                const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-                const percentage = ((value / total) * 100).toFixed(1);
-                return `${value.toLocaleString()}\n(${percentage}%)`;
-              },
-              font: { weight: 'bold', size: 14 }
+    // 4. 統一圖表配置 (標籤全部在外面)
+    this.chart = new Chart(ctx, {
+      type: 'pie',
+      data: { labels, datasets: [{ data, backgroundColor: backgroundColors, radius: '60%' }] },
+      options: {
+        responsive: true,
+        plugins: {
+          title: {
+            display: true,
+            text: chartTitle,
+            font: { size: 18 },
+            padding: { bottom: 10 }
+          },
+          legend: { position: 'top', onClick: null },
+          datalabels: {
+            color: '#444',      // 標籤在圓餅外，建議用深色
+            anchor: 'end',      // 錨點在圓餅邊緣
+            align: 'end',       // 對齊方向向外延展
+            offset: 2,         // 距離圓餅邊緣的像素
+            font: { weight: 'bold', size: 12 },
+            formatter: (value) => {
+              const percentage = ((value / totalCount) * 100).toFixed(1);
+              return `${value.toLocaleString()}\n(${percentage}%)`;
             }
           }
-        },
-        plugins: [ChartDataLabels]
-      });
-    }
+        }
+      },
+      plugins: [ChartDataLabels]
+    });
   }
 }
 
@@ -319,6 +311,20 @@ class FlowChart {
   constructor({ containerId }) {
     this.containerId = containerId;
     this.diagram = null;
+    
+    // 🔥 修正：在構造函數中綁定 resize 監聽
+    // 使用 debounce 防止頻繁觸發影響效能
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      if (this.diagram) {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          // 強制 GoJS 更新畫布邊界並重新適應
+          this.diagram.requestUpdate();
+          this.diagram.zoomToFit();
+        }, 150);
+      }
+    });
   }
 
   static formatLabel(title, details) {
@@ -345,36 +351,45 @@ class FlowChart {
   }
 
   draw(data) {
-    // 讓每次按 Search 都是全新繪圖，避免必須 Clear 才更新
     const host = document.getElementById(this.containerId);
-    if (this.diagram) { this.diagram.div = null; this.diagram = null; }
+    if (this.diagram) { 
+      this.diagram.div = null; 
+      this.diagram = null; 
+    }
     if (host) host.innerHTML = '';
 
     const $go = go.GraphObject.make;
     this.diagram = $go(go.Diagram, this.containerId, {
       initialContentAlignment: go.Spot.Center,
-      layout: $go(go.Layout),
-      'undoManager.isEnabled': false,
-      'scrollMode': 'document',
-      'panningTool.isEnabled': false,
-      'draggingTool.isEnabled': false,
-      'allowVerticalScroll': false
+      autoScale: go.Diagram.Uniform,      // 關鍵：這會讓內容自動縮放以適應視窗
+      contentAlignment: go.Spot.Center,
+
+      isEnabled: false,
+
+      "undoManager.isEnabled": false,
+      "scrollMode": "document",
     });
 
+    // Node Template
     this.diagram.nodeTemplate = $go(
       go.Node, 'Auto',
       { locationSpot: go.Spot.Center, movable: false },
       new go.Binding('location', 'loc', go.Point.parse).makeTwoWay(go.Point.stringify),
       $go(go.Shape, 'RoundedRectangle', { strokeWidth: 1, stroke: '#000' }, new go.Binding('fill', 'color')),
       $go(go.Panel, 'Vertical', { margin: 8 },
-        $go(go.TextBlock, { font: '700 15px Karla', textAlign: 'center', alignment: go.Spot.Center }, new go.Binding('text', 'title')),
-        $go(go.TextBlock, { font: '400 14px Karla', wrap: go.TextBlock.WrapFit, width: 1000, textAlign: 'left', alignment: go.Spot.Center }, new go.Binding('text', 'details'))
+        $go(go.TextBlock, { font: '700 15px Karla', textAlign: 'center' }, new go.Binding('text', 'title')),
+        $go(go.TextBlock, { 
+          font: '400 14px Karla', 
+          wrap: go.TextBlock.WrapFit, 
+          width: 800, // 稍微縮減寬度，增加 RWD 寬容度
+          textAlign: 'left' 
+        }, new go.Binding('text', 'details'))
       )
     );
 
     this.diagram.nodeTemplateMap.add('invisible',
       $go(go.Node, 'Auto', { locationSpot: go.Spot.Center },
-        new go.Binding('location', 'loc', go.Point.parse).makeTwoWay(go.Point.stringify),
+        new go.Binding('location', 'loc', go.Point.parse),
         $go(go.Shape, 'Rectangle', { fill: null, stroke: null }),
         $go(go.TextBlock, { visible: false })
       )
@@ -387,6 +402,7 @@ class FlowChart {
       $go(go.Shape, { toArrow: 'Standard', fill: '#aaa', stroke: null })
     );
 
+    // Data Processing
     const includeLabel = FlowChart.formatLabel(data.include.label, data.include.details);
     const excludeLabel = FlowChart.formatLabel(data.exclude.label, data.exclude.details);
     const targetLabel = FlowChart.formatTargetLabel(data.target.label);
@@ -412,6 +428,9 @@ class FlowChart {
     });
 
     this.diagram.model = new go.GraphLinksModel(nodeDataArray, linkDataArray);
+
+    // 🔥 初始渲染後立即調整一次
+    this.diagram.zoomToFit();
   }
 }
 

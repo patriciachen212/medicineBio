@@ -123,7 +123,7 @@ input[type="radio"].custom-radio:checked::before {
 .chart-wrapper {
   width: 100%;
   max-width: 1000px;
-  margin: 2rem auto;
+  margin: 0 auto;
   position: relative;
 
   display: flex;
@@ -133,17 +133,15 @@ input[type="radio"].custom-radio:checked::before {
 }
 
 /* cohort canvases */
-#pieChartCanvas {
-  width: 80%;
-  max-width: 400px;
-  max-height: 400px;
-}
 #ageBarChartCanvas,
-#yearBarChartCanvas {
-  width: 80%;
-  max-width: 800px;
-  max-height: 400px;
+#yearBarChartCanvas,
+#pieChartCanvas {
+  width: 100% !important; 
+  height: auto !important;
+  max-width: 800px; /* 稍微放大 */
+  margin: 0 auto;
 }
+
 
 /* =====================================================
    6) Characteristics charts (RWD)
@@ -420,7 +418,14 @@ input[type="radio"].custom-radio:checked::before {
     }
 }
 
-.flowchart-wrap {
+/* 確保父層也具備響應式寬度 */
+.tab-pane, #cohortTextAndButtons {
   width: 100%;
-  height: clamp(320px, 55vh, 550px);
+}
+
+#flowChart {
+  width: 100% !important;
+  height: 60vh !important; /* 直接給一個螢幕高度比例，最容易看出效果 */
+  min-height: 400px;
+  overflow: hidden; /* 防止出現多餘捲軸干擾 GoJS */
 }
